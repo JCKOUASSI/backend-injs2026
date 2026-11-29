@@ -217,6 +217,51 @@ class ScanSeanceTests(SeanceEdtFixtureMixin, TestCase):
         self.assertEqual(pointage.statut, Pointage.Statut.TERMINE)
         self.assertGreaterEqual(pointage.duree_presence_minutes, 0)
 
+    def test_scan_api_calcule_retard_aux_bornes_de_tolerance(self):
+        """Le scan API attribue PRESENT au seuil, puis RETARD juste après."""
+        from unittest.mock import patch
+        from parametres.models import Parametre
+
+        Parametre.objects.update_or_create(
+            cle=service.CLE_TOLERANCE_RETARD,
+            defaults={
+                'libelle': 'Tolérance retard EDT (test)',
+                'categorie': 'presences',
+                'type': 'integer',
+                'valeur': '10',
+                'valeur_defaut': '10',
+            },
+        )
+        debut, _ = service.horodatages(self.affectation, self.date_seance)
+        seuil = debut + timedelta(minutes=10)
+
+        # Le jeton est généré via l'API existante et demeure valide aux deux
+        # instants testés ; aucune route, garde QR ou méthode de forçage n'est
+        # contournée.
+        with patch('django.utils.timezone.now', return_value=seuil):
+            qr = self.client.post(
+                f'/api/presences/seances-edt/{self.affectation.pk}/qr/')
+        self.assertEqual(qr.status_code, 201, qr.data)
+        self.token = qr.data['token']
+
+        with patch('django.utils.timezone.now', return_value=seuil):
+            a_la_limite = self._scan(self.auditeurs[0], device='retard-seuil')
+        with patch('django.utils.timezone.now', return_value=seuil + timedelta(microseconds=1)):
+            apres_limite = self._scan(self.auditeurs[1], device='retard-apres-seuil')
+
+        self.assertEqual(a_la_limite.status_code, 201, a_la_limite.data)
+        self.assertEqual(apres_limite.status_code, 201, apres_limite.data)
+        self.assertEqual(a_la_limite.data['action'], 'ENTREE')
+        self.assertEqual(apres_limite.data['action'], 'ENTREE')
+        present = Pointage.objects.get(participant=self.participants[0], seance_edt=self.affectation)
+        retard = Pointage.objects.get(participant=self.participants[1], seance_edt=self.affectation)
+        self.assertEqual(present.mode, Pointage.Mode.QR_AUTOMATIQUE)
+        self.assertEqual(retard.mode, Pointage.Mode.QR_AUTOMATIQUE)
+        self.assertEqual(present.timestamp_entree, seuil)
+        self.assertEqual(retard.timestamp_entree, seuil + timedelta(microseconds=1))
+        self.assertEqual(present.statut_assiduite, Pointage.StatutAssiduite.PRESENT)
+        self.assertEqual(retard.statut_assiduite, Pointage.StatutAssiduite.RETARD)
+
     def test_double_complet_refuse(self):
         self._scan(self.auditeurs[0])
         Pointage.objects.filter(seance_edt=self.affectation).update(
@@ -337,6 +382,28 @@ class AutoCloreTests(SeanceEdtFixtureMixin, TestCase):
         self.assertFalse(QRToken.objects.filter(actif=True).exists())
         self.assertTrue(AuditLog.objects.filter(
             action=AuditLog.Action.AUTO_EXIT, extra__source='AUTOCLOTURE').exists())
+
+        # Rejouer la clôture ne crée pas de nouvel absent, ne reclôt pas le
+        # pointage et ne duplique pas l'événement de clôture.
+        seconde = self.client.post(f'/api/presences/seances-edt/{self.affectation.pk}/autoclore/')
+        self.assertEqual(seconde.status_code, 200, seconde.data)
+        self.assertEqual(seconde.data['pointages_clotures'], 0)
+        self.assertEqual(seconde.data['absents_marques'], 0)
+        self.assertEqual(
+            Pointage.objects.filter(seance_edt=self.affectation).count(), 3)
+        self.assertEqual(
+            Pointage.objects.filter(
+                seance_edt=self.affectation,
+                statut_assiduite=Pointage.StatutAssiduite.ABSENT,
+            ).count(),
+            2,
+        )
+        self.assertEqual(AuditLog.objects.filter(
+            action=AuditLog.Action.CLOSE_SESSION,
+            cible_numero=str(self.affectation.pk),
+            extra__canal='EDT_LMD',
+            extra__date=self.date_seance.isoformat(),
+        ).count(), 1)
 
 
 class GeofenceSeanceEdtTests(SeanceEdtFixtureMixin, TestCase):
