@@ -1,0 +1,1100 @@
+diff --git a/backend/presences/test_seances_edt.py b/backend/presences/test_seances_edt.py
+index b29cfc5..7266f6b 100644
+--- a/backend/presences/test_seances_edt.py
++++ b/backend/presences/test_seances_edt.py
+@@ -217,6 +217,51 @@ class ScanSeanceTests(SeanceEdtFixtureMixin, TestCase):
+         self.assertEqual(pointage.statut, Pointage.Statut.TERMINE)
+         self.assertGreaterEqual(pointage.duree_presence_minutes, 0)
+ 
++    def test_scan_api_calcule_retard_aux_bornes_de_tolerance(self):
++        """Le scan API attribue PRESENT au seuil, puis RETARD juste après."""
++        from unittest.mock import patch
++        from parametres.models import Parametre
++
++        Parametre.objects.update_or_create(
++            cle=service.CLE_TOLERANCE_RETARD,
++            defaults={
++                'libelle': 'Tolérance retard EDT (test)',
++                'categorie': 'presences',
++                'type': 'integer',
++                'valeur': '10',
++                'valeur_defaut': '10',
++            },
++        )
++        debut, _ = service.horodatages(self.affectation, self.date_seance)
++        seuil = debut + timedelta(minutes=10)
++
++        # Le jeton est généré via l'API existante et demeure valide aux deux
++        # instants testés ; aucune route, garde QR ou méthode de forçage n'est
++        # contournée.
++        with patch('django.utils.timezone.now', return_value=seuil):
++            qr = self.client.post(
++                f'/api/presences/seances-edt/{self.affectation.pk}/qr/')
++        self.assertEqual(qr.status_code, 201, qr.data)
++        self.token = qr.data['token']
++
++        with patch('django.utils.timezone.now', return_value=seuil):
++            a_la_limite = self._scan(self.auditeurs[0], device='retard-seuil')
++        with patch('django.utils.timezone.now', return_value=seuil + timedelta(microseconds=1)):
++            apres_limite = self._scan(self.auditeurs[1], device='retard-apres-seuil')
++
++        self.assertEqual(a_la_limite.status_code, 201, a_la_limite.data)
++        self.assertEqual(apres_limite.status_code, 201, apres_limite.data)
++        self.assertEqual(a_la_limite.data['action'], 'ENTREE')
++        self.assertEqual(apres_limite.data['action'], 'ENTREE')
++        present = Pointage.objects.get(participant=self.participants[0], seance_edt=self.affectation)
++        retard = Pointage.objects.get(participant=self.participants[1], seance_edt=self.affectation)
++        self.assertEqual(present.mode, Pointage.Mode.QR_AUTOMATIQUE)
++        self.assertEqual(retard.mode, Pointage.Mode.QR_AUTOMATIQUE)
++        self.assertEqual(present.timestamp_entree, seuil)
++        self.assertEqual(retard.timestamp_entree, seuil + timedelta(microseconds=1))
++        self.assertEqual(present.statut_assiduite, Pointage.StatutAssiduite.PRESENT)
++        self.assertEqual(retard.statut_assiduite, Pointage.StatutAssiduite.RETARD)
++
+     def test_double_complet_refuse(self):
+         self._scan(self.auditeurs[0])
+         Pointage.objects.filter(seance_edt=self.affectation).update(
+@@ -338,6 +383,28 @@ class AutoCloreTests(SeanceEdtFixtureMixin, TestCase):
+         self.assertTrue(AuditLog.objects.filter(
+             action=AuditLog.Action.AUTO_EXIT, extra__source='AUTOCLOTURE').exists())
+ 
++        # Rejouer la clôture ne crée pas de nouvel absent, ne reclôt pas le
++        # pointage et ne duplique pas l'événement de clôture.
++        seconde = self.client.post(f'/api/presences/seances-edt/{self.affectation.pk}/autoclore/')
++        self.assertEqual(seconde.status_code, 200, seconde.data)
++        self.assertEqual(seconde.data['pointages_clotures'], 0)
++        self.assertEqual(seconde.data['absents_marques'], 0)
++        self.assertEqual(
++            Pointage.objects.filter(seance_edt=self.affectation).count(), 3)
++        self.assertEqual(
++            Pointage.objects.filter(
++                seance_edt=self.affectation,
++                statut_assiduite=Pointage.StatutAssiduite.ABSENT,
++            ).count(),
++            2,
++        )
++        self.assertEqual(AuditLog.objects.filter(
++            action=AuditLog.Action.CLOSE_SESSION,
++            cible_numero=str(self.affectation.pk),
++            extra__canal='EDT_LMD',
++            extra__date=self.date_seance.isoformat(),
++        ).count(), 1)
++
+ 
+ class GeofenceSeanceEdtTests(SeanceEdtFixtureMixin, TestCase):
+     """Contrôle de périmètre géographique sur le canal EDT (N-12, arbitrage A-02).
+diff --git a/backend/edts/moteur/contrat_syget_pur.py b/backend/edts/moteur/contrat_syget_pur.py
+new file mode 100644
+index 0000000..37d1672
+--- /dev/null
++++ b/backend/edts/moteur/contrat_syget_pur.py
+@@ -0,0 +1,162 @@
++"""Validation pure de l'enveloppe des événements SYGET, sans effet métier.
++
++Ce module n'importe ni Django, ni configuration, ni client réseau. Vérifier une
++signature établit seulement l'intégrité des octets avec une clé partagée ; cela
++n'atteste ni l'identité d'un étudiant, ni son inscription, ni un droit de scan.
++"""
++from collections.abc import Mapping
++import hashlib
++import hmac
++import json
++import math
++import re
++from uuid import UUID
++
++
++TYPES_EVENEMENT = frozenset({
++    "SEANCE_PUBLIEE",
++    "SEANCE_MODIFIEE",
++    "SEANCE_DEPUBLIEE",
++    "SEANCE_ANNULEE",
++    "SEANCE_REPROGRAMMEE",
++    "SEANCE_CLOTUREE",
++})
++_PREFIXE_SIGNATURE = "sha256="
++_HEX_SHA256 = re.compile(r"[0-9a-fA-F]{64}\Z")
++_MAX_CORPS_OCTETS = 256 * 1024
++_MAX_PROFONDEUR_JSON = 64
++
++
++class ContratSygetInvalide(ValueError):
++    """Enveloppe ou authentification hors du contrat minimal attendu."""
++
++
++def _objet_sans_doublons(paires):
++    resultat = {}
++    for cle, valeur in paires:
++        if cle in resultat:
++            raise ContratSygetInvalide("Clé JSON dupliquée.")
++        resultat[cle] = valeur
++    return resultat
++
++
++def _constante_non_finie(valeur):
++    raise ContratSygetInvalide("Constante numérique non finie interdite.")
++
++
++def _nombre_flottant_fini(texte):
++    valeur = float(texte)
++    if not math.isfinite(valeur):
++        raise ContratSygetInvalide("Nombre flottant non fini interdit.")
++    return valeur
++
++
++def _verifier_profondeur_json(texte):
++    profondeur = 0
++    dans_chaine = False
++    echappe = False
++    for caractere in texte:
++        if dans_chaine:
++            if echappe:
++                echappe = False
++            elif caractere == "\\":
++                echappe = True
++            elif caractere == '"':
++                dans_chaine = False
++        elif caractere == '"':
++            dans_chaine = True
++        elif caractere in "[{":
++            profondeur += 1
++            if profondeur > _MAX_PROFONDEUR_JSON:
++                raise ContratSygetInvalide("Profondeur JSON maximale dépassée.")
++        elif caractere in "]}":
++            profondeur -= 1
++
++
++def _entetes_insensibles_casse(entetes):
++    if not isinstance(entetes, Mapping):
++        raise ContratSygetInvalide("En-têtes invalides.")
++    normalises = {}
++    for nom, valeur in entetes.items():
++        if not isinstance(nom, str) or not isinstance(valeur, str):
++            raise ContratSygetInvalide("En-tête invalide.")
++        cle = nom.casefold()
++        if cle in normalises:
++            raise ContratSygetInvalide("En-têtes ambigus.")
++        normalises[cle] = valeur
++    return normalises
++
++
++def _signature_attendue(corps, secret):
++    if isinstance(secret, str):
++        secret = secret.encode("utf-8")
++    if not isinstance(secret, bytes) or not secret:
++        raise ContratSygetInvalide("Clé de vérification invalide.")
++    return hmac.new(secret, corps, hashlib.sha256).hexdigest()
++
++
++def verifier_et_parser_corps(corps, entetes, secret):
++    """Vérifie HMAC-SHA256 sur les octets bruts, puis valide l'enveloppe JSON.
++
++    Le dictionnaire JSON est renvoyé tel quel : les champs facultatifs ne sont
++    ni complétés ni interprétés comme des identités ou des autorisations.
++    """
++    if not isinstance(corps, bytes):
++        raise ContratSygetInvalide("Le corps doit être fourni en octets.")
++    if len(corps) > _MAX_CORPS_OCTETS:
++        raise ContratSygetInvalide("Taille maximale du corps dépassée.")
++    normalises = _entetes_insensibles_casse(entetes)
++    signature = normalises.get("x-syget-signature")
++    if (not isinstance(signature, str)
++            or not signature.startswith(_PREFIXE_SIGNATURE)
++            or not _HEX_SHA256.fullmatch(signature[len(_PREFIXE_SIGNATURE):])):
++        raise ContratSygetInvalide("Signature absente ou mal formée.")
++    attendue = _signature_attendue(corps, secret)
++    if not hmac.compare_digest(signature[len(_PREFIXE_SIGNATURE):].lower(), attendue):
++        raise ContratSygetInvalide("Signature invalide.")
++
++    try:
++        texte = corps.decode("utf-8", errors="strict")
++        _verifier_profondeur_json(texte)
++        charge = json.loads(
++            texte,
++            object_pairs_hook=_objet_sans_doublons,
++            parse_constant=_constante_non_finie,
++            parse_float=_nombre_flottant_fini,
++        )
++    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
++        raise ContratSygetInvalide("Corps UTF-8/JSON invalide.") from exc
++    if not isinstance(charge, dict):
++        raise ContratSygetInvalide("L'événement JSON doit être un objet.")
++
++    if charge.get("source") != "SYGET-INJS":
++        raise ContratSygetInvalide("Source d'événement inconnue.")
++
++    identifiant = charge.get("seance_uuid")
++    if not isinstance(identifiant, str):
++        raise ContratSygetInvalide("UUID de séance invalide.")
++    try:
++        uuid_parse = UUID(identifiant)
++    except (ValueError, AttributeError, TypeError) as exc:
++        raise ContratSygetInvalide("UUID de séance invalide.") from exc
++    # Forme canonique imposée : minuscules et tirets, exactement UUID.__str__.
++    if str(uuid_parse) != identifiant:
++        raise ContratSygetInvalide("UUID de séance non canonique.")
++
++    version = charge.get("version")
++    if type(version) is not int or version < 1:
++        raise ContratSygetInvalide("Version de séance invalide.")
++
++    type_evenement = charge.get("event_type")
++    if not isinstance(type_evenement, str) or type_evenement not in TYPES_EVENEMENT:
++        raise ContratSygetInvalide("Type d'événement inconnu.")
++
++    cle_attendue = f"syget:{identifiant}:v{version}:{type_evenement}"
++    if charge.get("idempotency_key") != cle_attendue:
++        raise ContratSygetInvalide("Clé d'idempotence du corps incohérente.")
++    if normalises.get("x-idempotency-key") != cle_attendue:
++        raise ContratSygetInvalide("En-tête d'idempotence incohérent.")
++    if normalises.get("x-syget-event-type") != type_evenement:
++        raise ContratSygetInvalide("En-tête de type d'événement incohérent.")
++
++    return charge
+diff --git a/backend/edts/tests/test_contrat_syget_pur.py b/backend/edts/tests/test_contrat_syget_pur.py
+new file mode 100644
+index 0000000..cc43055
+--- /dev/null
++++ b/backend/edts/tests/test_contrat_syget_pur.py
+@@ -0,0 +1,693 @@
++"""Tests hors ligne du contrat signé SYGET ; aucune application Django/HTTP."""
++import hashlib
++import hmac
++import json
++from pathlib import Path
++import unittest
++
++from edts.moteur.contrat_syget_pur import (
++    ContratSygetInvalide,
++    _MAX_CORPS_OCTETS,
++    _MAX_PROFONDEUR_JSON,
++    verifier_et_parser_corps,
++)
++
++
++FIXTURES = Path(__file__).resolve().parent / "fixtures" / "syget"
++
++
++def _hmac(secret, corps):
++    if isinstance(secret, str):
++        secret = secret.encode("utf-8")
++    return "sha256=" + hmac.new(secret, corps, hashlib.sha256).hexdigest()
++
++
++def _entetes_signes(secret, corps, *, type_evenement, cle_idempotence):
++    return {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-SYGET-Signature": _hmac(secret, corps),
++        "X-Idempotency-Key": cle_idempotence,
++        "X-SYGET-Event-Type": type_evenement,
++    }
++
++
++def _corps_et_entetes_signes(charge, secret):
++    corps = json.dumps(
++        charge, ensure_ascii=False, separators=(",", ":"), allow_nan=True,
++    ).encode("utf-8")
++    entetes = _entetes_signes(
++        secret,
++        corps,
++        type_evenement=charge.get("event_type", ""),
++        cle_idempotence=charge.get("idempotency_key", ""),
++    )
++    return corps, entetes
++
++
++class _BoiteMemoireDeTest:
++    """Simulation éphémère de rejeu/ordre ; ce n'est pas une inbox durable."""
++
++    def __init__(self, secret):
++        self.secret = secret
++        self.octets_par_cle = {}
++        self.derniere_version = {}
++        self.en_attente = {}
++        self.conflits_versions = {}
++        self.effets = []
++
++    def recevoir(self, corps, entetes):
++        evenement = verifier_et_parser_corps(corps, entetes, self.secret)
++        cle = evenement["idempotency_key"]
++        empreinte = hashlib.sha256(corps).digest()
++        deja_recu = self.octets_par_cle.get(cle)
++        if deja_recu is not None:
++            if hmac.compare_digest(deja_recu, empreinte):
++                return "REJEU_IDENTIQUE"
++            raise RuntimeError("Conflit : même clé, octets différents.")
++
++        uuid = evenement["seance_uuid"]
++        version = evenement["version"]
++        courante = self.derniere_version.get(uuid, 0)
++        if version <= courante:
++            raise RuntimeError("Conflit de version dans la simulation.")
++        cle_conflit = (uuid, version)
++        if cle_conflit in self.conflits_versions:
++            self.conflits_versions[cle_conflit].append(evenement)
++            self.octets_par_cle[cle] = empreinte
++            raise RuntimeError("Conflit de version en attente dans la simulation.")
++
++        en_attente = self.en_attente.setdefault(uuid, {})
++        if version > courante + 1:
++            deja_en_attente = en_attente.get(version)
++            if deja_en_attente is not None:
++                cle_conflit = (uuid, version)
++                self.conflits_versions.setdefault(
++                    cle_conflit, [deja_en_attente],
++                ).append(evenement)
++                self.octets_par_cle[cle] = empreinte
++                raise RuntimeError("Conflit de version en attente dans la simulation.")
++            self.octets_par_cle[cle] = empreinte
++            en_attente[version] = evenement
++            return "EN_ATTENTE_TROU"
++
++        self.octets_par_cle[cle] = empreinte
++        self._appliquer(evenement)
++        while self.derniere_version[uuid] + 1 in en_attente:
++            prochaine_version = self.derniere_version[uuid] + 1
++            if (uuid, prochaine_version) in self.conflits_versions:
++                break
++            suivant = en_attente.pop(prochaine_version)
++            self._appliquer(suivant)
++        return "APPLIQUE"
++
++    def _appliquer(self, evenement):
++        uuid = evenement["seance_uuid"]
++        self.effets.append((uuid, evenement["version"], evenement["event_type"]))
++        self.derniere_version[uuid] = evenement["version"]
++
++
++class _ReprogrammationOrigineMemoireDeTest:
++    """Ordre d'origine synthétique en mémoire, sans preuve métier durable."""
++
++    PARCOURS_ANNULATION_ATTENDU = [
++        "SEANCE_PUBLIEE",
++        "SEANCE_DEPUBLIEE",
++        "SEANCE_PUBLIEE",
++        "SEANCE_ANNULEE",
++    ]
++
++    def __init__(self, secret):
++        self.secret = secret
++        self.annulees_resolues = set()
++        self.en_attente_par_origine = {}
++        self.en_attente_par_version = {}
++        self.derniere_version = {}
++        self.historique_par_uuid = {}
++        self.evenements_observes = []
++
++    def recevoir(self, corps, entetes):
++        evenement = verifier_et_parser_corps(corps, entetes, self.secret)
++        if evenement["event_type"] == "SEANCE_REPROGRAMMEE":
++            origine = evenement["annulation"]["seance_origine_uuid"]
++            if origine not in self.annulees_resolues:
++                self.en_attente_par_origine.setdefault(origine, []).append(evenement)
++                return "EN_ATTENTE_ORIGINE"
++            self.evenements_observes.append(evenement)
++            return "OBSERVE"
++
++        uuid = evenement["seance_uuid"]
++        version = evenement["version"]
++        courante = self.derniere_version.get(uuid, 0)
++        if version <= courante:
++            raise RuntimeError("Conflit de version de l'origine dans la simulation.")
++        en_attente = self.en_attente_par_version.setdefault(uuid, {})
++        if version in en_attente:
++            raise RuntimeError("Conflit de version en attente de l'origine.")
++        en_attente[version] = evenement
++        if version > courante + 1:
++            return "EN_ATTENTE_VERSION"
++
++        self._appliquer_ordre_contigu(uuid)
++        if version in en_attente:
++            return "EN_ATTENTE_VERSION"
++        if uuid in self.annulees_resolues:
++            return "ANNULEE_ET_ORIGINE_RESOLUE"
++        return "OBSERVE"
++
++    def _appliquer_ordre_contigu(self, uuid):
++        en_attente = self.en_attente_par_version[uuid]
++        while self.derniere_version.get(uuid, 0) + 1 in en_attente:
++            version = self.derniere_version.get(uuid, 0) + 1
++            evenement = en_attente.pop(version)
++            self.evenements_observes.append(evenement)
++            historique = self.historique_par_uuid.setdefault(uuid, [])
++            historique.append(evenement["event_type"])
++            self.derniere_version[uuid] = version
++            if evenement["event_type"] == "SEANCE_ANNULEE":
++                if historique == self.PARCOURS_ANNULATION_ATTENDU:
++                    self.annulees_resolues.add(uuid)
++                    reprogrammations = self.en_attente_par_origine.pop(uuid, [])
++                    self.evenements_observes.extend(reprogrammations)
++
++
++class ContratSygetVecteursTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        manifeste = json.loads((FIXTURES / "manifeste.json").read_bytes())
++        # Clé publique, uniquement pour ces tests hors ligne ; jamais injectée
++        # dans la configuration d'un service.
++        cls.secret_test = manifeste["secret_test_public"]
++        cls.evenements = {
++            evenement["fichier"]: evenement
++            for evenement in manifeste["evenements"]
++        }
++        cls.octets = {
++            nom: (FIXTURES / nom).read_bytes()
++            for nom in ("publication.json", "modification.json", "cloture.json")
++        }
++        manifeste_cycle = json.loads((FIXTURES / "manifeste_cycle.json").read_bytes())
++        cls.secret_cycle_test = manifeste_cycle["secret_test_public"]
++        cls.evenements_cycle = {
++            evenement["fichier"]: evenement
++            for evenement in manifeste_cycle["evenements"]
++        }
++        cls.octets_cycle = {
++            nom: (FIXTURES / nom).read_bytes()
++            for nom in cls.evenements_cycle
++        }
++
++    def _vecteur(self, nom):
++        entree = self.evenements[nom]
++        return self.octets[nom], dict(entree["headers"])
++
++    def _vecteur_cycle(self, nom):
++        entree = self.evenements_cycle[nom]
++        return self.octets_cycle[nom], dict(entree["headers"])
++
++    def test_signatures_exactes_et_champs_de_cycle(self):
++        publication, entetes_publication = self._vecteur("publication.json")
++        modification, entetes_modification = self._vecteur("modification.json")
++        cloture, entetes_cloture = self._vecteur("cloture.json")
++
++        v1 = verifier_et_parser_corps(publication, entetes_publication, self.secret_test)
++        v2 = verifier_et_parser_corps(modification, entetes_modification, self.secret_test)
++        v3 = verifier_et_parser_corps(cloture, entetes_cloture, self.secret_test)
++        self.assertEqual(
++            [(v["event_type"], v["version"]) for v in (v1, v2, v3)],
++            [("SEANCE_PUBLIEE", 1), ("SEANCE_MODIFIEE", 2), ("SEANCE_CLOTUREE", 3)],
++        )
++        self.assertEqual(len(v1["groupes"]), 2)
++        self.assertEqual(v1["groupes"], v2["groupes"])
++        self.assertEqual(v1["programmation"]["date"], v2["programmation"]["date"])
++        self.assertNotEqual(
++            (v1["programmation"]["heure_debut"], v1["programmation"]["heure_fin"]),
++            (v2["programmation"]["heure_debut"], v2["programmation"]["heure_fin"]),
++        )
++
++    def test_noms_entetes_insensibles_a_la_casse(self):
++        corps, entetes = self._vecteur("publication.json")
++        minuscules = {nom.lower(): valeur for nom, valeur in entetes.items()}
++        resultat = verifier_et_parser_corps(corps, minuscules, self.secret_test)
++        self.assertEqual(resultat["event_type"], "SEANCE_PUBLIEE")
++
++    def test_octet_ou_espace_ajoute_avec_ancienne_signature_refuse(self):
++        corps, entetes = self._vecteur("publication.json")
++        for suffixe in (b"\x00", b" "):
++            with self.subTest(suffixe=suffixe), self.assertRaises(ContratSygetInvalide):
++                verifier_et_parser_corps(corps + suffixe, entetes, self.secret_test)
++
++    def test_signature_invalide_refusee(self):
++        corps, entetes = self._vecteur("publication.json")
++        entetes["X-SYGET-Signature"] = "sha256=" + ("0" * 64)
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++    def test_en_tetes_contradictoires_refuses(self):
++        corps, entetes = self._vecteur("publication.json")
++        entetes["X-SYGET-Event-Type"] = "SEANCE_CLOTUREE"
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++        corps, entetes = self._vecteur("publication.json")
++        entetes["X-Idempotency-Key"] = "syget:contradictoire"
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++    def test_uuid_mal_forme_refuse_apres_signature_valide(self):
++        charge = json.loads(self.octets["publication.json"])
++        charge["seance_uuid"] = "pas-un-uuid"
++        charge["idempotency_key"] = "syget:pas-un-uuid:v1:SEANCE_PUBLIEE"
++        corps, entetes = _corps_et_entetes_signes(charge, self.secret_test)
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++    def test_version_positive_et_non_booleenne(self):
++        for version in (0, -1, True, 1.0, "1"):
++            with self.subTest(version=version):
++                charge = json.loads(self.octets["publication.json"])
++                charge["version"] = version
++                charge["idempotency_key"] = (
++                    f"syget:{charge['seance_uuid']}:v{version}:SEANCE_PUBLIEE"
++                )
++                corps, entetes = _corps_et_entetes_signes(charge, self.secret_test)
++                with self.assertRaises(ContratSygetInvalide):
++                    verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++    def test_type_inconnu_refuse_apres_signature_valide(self):
++        charge = json.loads(self.octets["publication.json"])
++        charge["event_type"] = "SEANCE_INCONNUE"
++        charge["idempotency_key"] = (
++            f"syget:{charge['seance_uuid']}:v1:SEANCE_INCONNUE"
++        )
++        corps, entetes = _corps_et_entetes_signes(charge, self.secret_test)
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++    def test_cle_json_dupliquee_refusee_meme_si_re_signee(self):
++        corps, entetes = self._vecteur("publication.json")
++        corps_duplique = corps.replace(
++            b'"source":', b'"source":"SYGET-INJS","source":', 1,
++        )
++        entetes["X-SYGET-Signature"] = _hmac(self.secret_test, corps_duplique)
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps_duplique, entetes, self.secret_test)
++
++    def test_nombres_non_finis_refuses_meme_si_re_signes(self):
++        corps, entetes_originaux = self._vecteur("publication.json")
++        for valeur in (b"NaN", b"Infinity", b"-Infinity", b"1e999", b"-1e999"):
++            with self.subTest(valeur=valeur):
++                corps_non_fini = corps[:-1] + b',"extension_test":' + valeur + b'}'
++                entetes = dict(entetes_originaux)
++                entetes["X-SYGET-Signature"] = _hmac(
++                    self.secret_test, corps_non_fini,
++                )
++                with self.assertRaises(ContratSygetInvalide):
++                    verifier_et_parser_corps(corps_non_fini, entetes, self.secret_test)
++
++    def test_uuid_canonique_minuscule_avec_tirets_et_formes_non_canoniques_refusees(self):
++        corps, entetes = self._vecteur("publication.json")
++        valide = verifier_et_parser_corps(corps, entetes, self.secret_test)
++        uuid_canonique = valide["seance_uuid"]
++        self.assertEqual(uuid_canonique, uuid_canonique.lower())
++        self.assertEqual(len(uuid_canonique), 36)
++        self.assertEqual([i for i, c in enumerate(uuid_canonique) if c == "-"],
++                         [8, 13, 18, 23])
++
++        for uuid_non_canonique in (
++            uuid_canonique.upper(), uuid_canonique.replace("-", ""),
++        ):
++            with self.subTest(uuid=uuid_non_canonique):
++                charge = json.loads(corps)
++                charge["seance_uuid"] = uuid_non_canonique
++                charge["idempotency_key"] = (
++                    f"syget:{uuid_non_canonique}:v1:SEANCE_PUBLIEE"
++                )
++                corps_signe, entetes_signees = _corps_et_entetes_signes(
++                    charge, self.secret_test,
++                )
++                with self.assertRaises(ContratSygetInvalide):
++                    verifier_et_parser_corps(
++                        corps_signe, entetes_signees, self.secret_test,
++                    )
++
++    def test_json_trop_profond_et_trop_volumineux_refuse_de_facon_maitrisee(self):
++        corps, entetes_originaux = self._vecteur("publication.json")
++        profond = _MAX_PROFONDEUR_JSON + 1
++        corps_profond = (
++            corps[:-1] + b',"extension_test":' + b"[" * profond
++            + b"0" + b"]" * profond + b"}"
++        )
++        entetes_profondes = dict(entetes_originaux)
++        entetes_profondes["X-SYGET-Signature"] = _hmac(
++            self.secret_test, corps_profond,
++        )
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps_profond, entetes_profondes, self.secret_test)
++
++        corps_volumineux = corps[:-1] + b',"extension_test":"' + (
++            b"x" * (_MAX_CORPS_OCTETS + 1)
++        ) + b'"}'
++        entetes_volumineuses = dict(entetes_originaux)
++        entetes_volumineuses["X-SYGET-Signature"] = _hmac(
++            self.secret_test, corps_volumineux,
++        )
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(
++                corps_volumineux, entetes_volumineuses, self.secret_test,
++            )
++
++    def test_json_malforme_et_utf8_invalide_refuses_apres_signature_valide(self):
++        for corps in (b"{", self.octets["publication.json"] + b"\xff"):
++            with self.subTest(longueur=len(corps)):
++                entetes = _entetes_signes(
++                    self.secret_test,
++                    corps,
++                    type_evenement="SEANCE_PUBLIEE",
++                    cle_idempotence="syget:test:v1:SEANCE_PUBLIEE",
++                )
++                with self.assertRaises(ContratSygetInvalide):
++                    verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++    def test_enveloppe_minimale_ne_fabrique_pas_les_champs_facultatifs(self):
++        original = json.loads(self.octets["publication.json"])
++        charge = {
++            "source": "SYGET-INJS",
++            "seance_uuid": original["seance_uuid"],
++            "version": 1,
++            "event_type": "SEANCE_PUBLIEE",
++            "idempotency_key": (
++                f"syget:{original['seance_uuid']}:v1:SEANCE_PUBLIEE"
++            ),
++        }
++        corps, entetes = _corps_et_entetes_signes(charge, self.secret_test)
++        resultat = verifier_et_parser_corps(corps, entetes, self.secret_test)
++        self.assertNotIn("groupes", resultat)
++        self.assertNotIn("enseignant", resultat)
++        self.assertNotIn("salle", resultat)
++
++    def test_entetes_dupliquees_apres_normalisation_refusees(self):
++        corps, entetes = self._vecteur("publication.json")
++        entetes["x-idempotency-key"] = entetes["X-Idempotency-Key"]
++        with self.assertRaises(ContratSygetInvalide):
++            verifier_et_parser_corps(corps, entetes, self.secret_test)
++
++
++    def test_rejeu_des_memes_octets_ne_produit_pas_un_second_effet(self):
++        corps, entetes = self._vecteur("publication.json")
++        boite = _BoiteMemoireDeTest(self.secret_test)
++        self.assertEqual(boite.recevoir(corps, entetes), "APPLIQUE")
++        self.assertEqual(boite.recevoir(corps, entetes), "REJEU_IDENTIQUE")
++        self.assertEqual(len(boite.effets), 1)
++
++    def test_meme_cle_avec_octets_differents_est_un_conflit(self):
++        corps, entetes = self._vecteur("publication.json")
++        boite = _BoiteMemoireDeTest(self.secret_test)
++        boite.recevoir(corps, entetes)
++        corps_reformate = corps + b" "
++        entetes_reformatees = dict(entetes)
++        entetes_reformatees["X-SYGET-Signature"] = _hmac(
++            self.secret_test, corps_reformate,
++        )
++        with self.assertRaisesRegex(RuntimeError, "même clé, octets différents"):
++            boite.recevoir(corps_reformate, entetes_reformatees)
++        self.assertEqual(len(boite.effets), 1)
++
++    def test_version_2_avant_v1_est_mise_en_attente_puis_appliquee_dans_ordre(self):
++        boite = _BoiteMemoireDeTest(self.secret_test)
++        corps_v2, entetes_v2 = self._vecteur("modification.json")
++        corps_v1, entetes_v1 = self._vecteur("publication.json")
++        self.assertEqual(boite.recevoir(corps_v2, entetes_v2), "EN_ATTENTE_TROU")
++        self.assertEqual(boite.effets, [])
++        self.assertEqual(boite.recevoir(corps_v1, entetes_v1), "APPLIQUE")
++        self.assertEqual([effet[1] for effet in boite.effets], [1, 2])
++        self.assertEqual([effet[2] for effet in boite.effets],
++                         ["SEANCE_PUBLIEE", "SEANCE_MODIFIEE"])
++
++    def test_deux_versions_2_contradictoires_avant_v1_ne_s_ecrasent_pas(self):
++        boite = _BoiteMemoireDeTest(self.secret_cycle_test)
++        modification, h_modification = self._vecteur("modification.json")
++        depub, h_depub = self._vecteur_cycle("depublication.json")
++        publication, h_publication = self._vecteur("publication.json")
++        evenement_modification = verifier_et_parser_corps(
++            modification, h_modification, self.secret_cycle_test,
++        )
++        evenement_depub = verifier_et_parser_corps(
++            depub, h_depub, self.secret_cycle_test,
++        )
++        uuid = evenement_modification["seance_uuid"]
++        self.assertEqual(evenement_depub["seance_uuid"], uuid)
++        self.assertEqual(evenement_modification["version"], 2)
++        self.assertEqual(evenement_depub["version"], 2)
++        self.assertNotEqual(
++            evenement_modification["idempotency_key"],
++            evenement_depub["idempotency_key"],
++        )
++
++        self.assertEqual(boite.recevoir(modification, h_modification), "EN_ATTENTE_TROU")
++        with self.assertRaisesRegex(RuntimeError, "Conflit de version en attente"):
++            boite.recevoir(depub, h_depub)
++        self.assertEqual(boite.effets, [])
++        self.assertEqual(
++            boite.en_attente[uuid][2]["event_type"], "SEANCE_MODIFIEE",
++        )
++        self.assertEqual(
++            [e["event_type"] for e in boite.conflits_versions[(uuid, 2)]],
++            ["SEANCE_MODIFIEE", "SEANCE_DEPUBLIEE"],
++        )
++
++        # La publication v1 ne choisit ni n'applique une des versions en conflit.
++        self.assertEqual(boite.recevoir(publication, h_publication), "APPLIQUE")
++        self.assertEqual([e[1] for e in boite.effets], [1])
++        self.assertEqual(boite.en_attente[uuid][2]["event_type"], "SEANCE_MODIFIEE")
++
++        # Un troisième type v2 a encore une clé distincte : il rejoint le conflit,
++        # sans remplacer le premier événement en attente ni provoquer d'effet.
++        charge_troisieme = json.loads(self.octets["publication.json"])
++        charge_troisieme["version"] = 2
++        charge_troisieme["idempotency_key"] = (
++            f"syget:{uuid}:v2:SEANCE_PUBLIEE"
++        )
++        troisieme, h_troisieme = _corps_et_entetes_signes(
++            charge_troisieme, self.secret_cycle_test,
++        )
++        evenement_troisieme = verifier_et_parser_corps(
++            troisieme, h_troisieme, self.secret_cycle_test,
++        )
++        self.assertNotEqual(
++            evenement_troisieme["idempotency_key"],
++            evenement_modification["idempotency_key"],
++        )
++        self.assertNotEqual(
++            evenement_troisieme["idempotency_key"],
++            evenement_depub["idempotency_key"],
++        )
++        with self.assertRaisesRegex(RuntimeError, "Conflit de version en attente"):
++            boite.recevoir(troisieme, h_troisieme)
++        self.assertEqual([e[1] for e in boite.effets], [1])
++        self.assertEqual(boite.en_attente[uuid][2]["event_type"], "SEANCE_MODIFIEE")
++        self.assertEqual(
++            [e["event_type"] for e in boite.conflits_versions[(uuid, 2)]],
++            ["SEANCE_MODIFIEE", "SEANCE_DEPUBLIEE", "SEANCE_PUBLIEE"],
++        )
++
++        # Le rejeu exact de la v2 contradictoire est idempotent et ne débloque rien.
++        conflit_avant_rejeu = list(boite.conflits_versions[(uuid, 2)])
++        self.assertEqual(boite.recevoir(depub, h_depub), "REJEU_IDENTIQUE")
++        self.assertEqual(boite.effets, [(uuid, 1, "SEANCE_PUBLIEE")])
++        self.assertEqual(boite.en_attente[uuid][2]["event_type"], "SEANCE_MODIFIEE")
++        self.assertEqual(boite.conflits_versions[(uuid, 2)], conflit_avant_rejeu)
++
++    def test_publication_v1_suivie_annulation_v2_dans_helper_memoire(self):
++        publication, h_publication = self._vecteur("publication.json")
++        charge_annulation = json.loads(publication)
++        uuid = charge_annulation["seance_uuid"]
++        charge_annulation.update({
++            "version": 2,
++            "event_type": "SEANCE_ANNULEE",
++            "idempotency_key": f"syget:{uuid}:v2:SEANCE_ANNULEE",
++            "statut": "ANNULEE",
++            "seance_syget_id": None,
++            "annulation": {
++                "annulee": True,
++                "motif": "Annulation synthétique v2",
++                "seance_origine_uuid": None,
++            },
++        })
++        annulation, h_annulation = _corps_et_entetes_signes(
++            charge_annulation, self.secret_test,
++        )
++        boite = _BoiteMemoireDeTest(self.secret_test)
++
++        self.assertEqual(boite.recevoir(publication, h_publication), "APPLIQUE")
++        self.assertEqual(boite.recevoir(annulation, h_annulation), "APPLIQUE")
++        self.assertEqual(
++            boite.effets,
++            [
++                (uuid, 1, "SEANCE_PUBLIEE"),
++                (uuid, 2, "SEANCE_ANNULEE"),
++            ],
++        )
++        self.assertEqual(boite.derniere_version[uuid], 2)
++        self.assertEqual(boite.en_attente[uuid], {})
++
++    def test_vecteurs_cycle_signes_et_entetes_exactes(self):
++        attentes = {
++            "depublication.json": ("SEANCE_DEPUBLIEE", 2),
++            "republication.json": ("SEANCE_PUBLIEE", 3),
++            "annulation.json": ("SEANCE_ANNULEE", 4),
++            "reprogrammation.json": ("SEANCE_REPROGRAMMEE", 1),
++        }
++        evenements = {}
++        for nom, (type_attendu, version_attendue) in attentes.items():
++            corps, entetes = self._vecteur_cycle(nom)
++            self.assertEqual(entetes, self.evenements_cycle[nom]["headers"])
++            evenement = verifier_et_parser_corps(
++                corps, entetes, self.secret_cycle_test,
++            )
++            self.assertEqual(evenement["event_type"], type_attendu)
++            self.assertEqual(evenement["version"], version_attendue)
++            evenements[nom] = evenement
++
++        uuid_annule = evenements["annulation.json"]["seance_uuid"]
++        reprogrammation = evenements["reprogrammation.json"]
++        self.assertEqual(evenements["republication.json"]["statut"], "PUBLIEE")
++        self.assertEqual(reprogrammation["statut"], "PUBLIEE")
++        self.assertNotEqual(reprogrammation["seance_uuid"], uuid_annule)
++        self.assertEqual(
++            reprogrammation["annulation"]["seance_origine_uuid"], uuid_annule,
++        )
++        self.assertEqual(reprogrammation["version"], 1)
++
++    def test_annulation_accepte_champs_nuls_et_vides_sans_inference_metier(self):
++        corps, entetes = self._vecteur_cycle("annulation.json")
++        annulation = verifier_et_parser_corps(
++            corps, entetes, self.secret_cycle_test,
++        )
++        self.assertIsNone(annulation["seance_syget_id"])
++        self.assertEqual(annulation["enseignant"]["prenom"], "")
++        self.assertEqual(annulation["enseignant"]["email"], "")
++        self.assertEqual(annulation["salle"]["site_nom"], "")
++        self.assertEqual(annulation["salle"]["batiment_nom"], "")
++        # L'acceptation syntaxique de ces valeurs n'atteste pas un effacement métier.
++
++    def test_histoires_alternatives_restent_distinctes(self):
++        histoire_cloture = [
++            verifier_et_parser_corps(*self._vecteur(nom), self.secret_test)
++            for nom in ("publication.json", "modification.json", "cloture.json")
++        ]
++        noms_cycle = (
++            "depublication.json", "republication.json", "annulation.json",
++        )
++        histoire_cycle = [
++            verifier_et_parser_corps(*self._vecteur_cycle(nom), self.secret_cycle_test)
++            for nom in noms_cycle
++        ]
++        reprogrammation = verifier_et_parser_corps(
++            *self._vecteur_cycle("reprogrammation.json"), self.secret_cycle_test,
++        )
++
++        uuid_initial = histoire_cloture[0]["seance_uuid"]
++        self.assertEqual([e["version"] for e in histoire_cloture], [1, 2, 3])
++        self.assertEqual(
++            [e["event_type"] for e in histoire_cloture],
++            ["SEANCE_PUBLIEE", "SEANCE_MODIFIEE", "SEANCE_CLOTUREE"],
++        )
++        self.assertEqual([e["version"] for e in histoire_cycle], [2, 3, 4])
++        self.assertEqual(
++            [e["event_type"] for e in histoire_cycle],
++            ["SEANCE_DEPUBLIEE", "SEANCE_PUBLIEE", "SEANCE_ANNULEE"],
++        )
++        self.assertTrue(all(e["seance_uuid"] == uuid_initial for e in histoire_cloture))
++        self.assertTrue(all(e["seance_uuid"] == uuid_initial for e in histoire_cycle))
++        self.assertNotEqual(reprogrammation["seance_uuid"], uuid_initial)
++        self.assertEqual(reprogrammation["version"], 1)
++        self.assertEqual(
++            reprogrammation["annulation"]["seance_origine_uuid"], uuid_initial,
++        )
++
++    def test_types_alternatifs_meme_version_sont_conflits_malgre_cles_distinctes(self):
++        publication, h_publication = self._vecteur("publication.json")
++        modification, h_modification = self._vecteur("modification.json")
++        cloture, h_cloture = self._vecteur("cloture.json")
++        depub, h_depub = self._vecteur_cycle("depublication.json")
++        republ, h_republ = self._vecteur_cycle("republication.json")
++
++        boite_v2 = _BoiteMemoireDeTest(self.secret_test)
++        boite_v2.recevoir(publication, h_publication)
++        boite_v2.recevoir(modification, h_modification)
++        modifie = verifier_et_parser_corps(modification, h_modification, self.secret_test)
++        depublie = verifier_et_parser_corps(depub, h_depub, self.secret_cycle_test)
++        self.assertEqual(modifie["seance_uuid"], depublie["seance_uuid"])
++        self.assertEqual(modifie["version"], depublie["version"])
++        self.assertNotEqual(modifie["idempotency_key"], depublie["idempotency_key"])
++        effets_v2 = list(boite_v2.effets)
++        with self.assertRaisesRegex(RuntimeError, "Conflit de version"):
++            boite_v2.recevoir(depub, h_depub)
++        self.assertEqual(boite_v2.effets, effets_v2)
++
++        boite_v3 = _BoiteMemoireDeTest(self.secret_test)
++        boite_v3.recevoir(publication, h_publication)
++        boite_v3.recevoir(depub, h_depub)
++        boite_v3.recevoir(republ, h_republ)
++        cloture_parsee = verifier_et_parser_corps(cloture, h_cloture, self.secret_test)
++        republication = verifier_et_parser_corps(republ, h_republ, self.secret_cycle_test)
++        self.assertEqual(cloture_parsee["seance_uuid"], republication["seance_uuid"])
++        self.assertEqual(cloture_parsee["version"], republication["version"])
++        self.assertNotEqual(
++            cloture_parsee["idempotency_key"], republication["idempotency_key"],
++        )
++        effets_v3 = list(boite_v3.effets)
++        with self.assertRaisesRegex(RuntimeError, "Conflit de version"):
++            boite_v3.recevoir(cloture, h_cloture)
++        self.assertEqual(boite_v3.effets, effets_v3)
++
++    def test_annulation_v4_seule_ne_resout_pas_l_origine_metier(self):
++        boite = _ReprogrammationOrigineMemoireDeTest(self.secret_cycle_test)
++        reprogrammation, h_reprogrammation = self._vecteur_cycle("reprogrammation.json")
++        annulation, h_annulation = self._vecteur_cycle("annulation.json")
++        publication, h_publication = self._vecteur("publication.json")
++        depub, h_depub = self._vecteur_cycle("depublication.json")
++        republ, h_republ = self._vecteur_cycle("republication.json")
++        evenement_reprog = verifier_et_parser_corps(
++            reprogrammation, h_reprogrammation, self.secret_cycle_test,
++        )
++        origine = evenement_reprog["annulation"]["seance_origine_uuid"]
++
++        self.assertEqual(
++            boite.recevoir(reprogrammation, h_reprogrammation), "EN_ATTENTE_ORIGINE",
++        )
++        self.assertEqual(boite.evenements_observes, [])
++        self.assertEqual(
++            boite.en_attente_par_origine[origine][0]["seance_uuid"],
++            evenement_reprog["seance_uuid"],
++        )
++
++        # Une annulation v4 isolée reste en attente : elle ne démontre pas
++        # l'application ordonnée des versions 1 à 3.
++        self.assertEqual(boite.recevoir(annulation, h_annulation), "EN_ATTENTE_VERSION")
++        self.assertNotIn(origine, boite.annulees_resolues)
++        self.assertEqual(boite.evenements_observes, [])
++        self.assertEqual(
++            boite.en_attente_par_version[origine][4]["event_type"],
++            "SEANCE_ANNULEE",
++        )
++
++        self.assertEqual(boite.recevoir(publication, h_publication), "OBSERVE")
++        self.assertEqual(boite.recevoir(depub, h_depub), "OBSERVE")
++        self.assertEqual(
++            boite.recevoir(republ, h_republ), "ANNULEE_ET_ORIGINE_RESOLUE",
++        )
++        self.assertIn(origine, boite.annulees_resolues)
++        self.assertEqual(
++            [e["event_type"] for e in boite.evenements_observes],
++            [
++                "SEANCE_PUBLIEE", "SEANCE_DEPUBLIEE", "SEANCE_PUBLIEE",
++                "SEANCE_ANNULEE", "SEANCE_REPROGRAMMEE",
++            ],
++        )
++        self.assertNotIn(origine, boite.en_attente_par_origine)
++        self.assertEqual(boite.en_attente_par_version[origine], {})
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/backend/edts/tests/fixtures/syget/publication.json b/backend/edts/tests/fixtures/syget/publication.json
+new file mode 100644
+index 0000000..74d4593
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/publication.json
+@@ -0,0 +1 @@
++{"annulation": {"annulee": false, "motif": "", "seance_origine_uuid": null}, "attendus": {"effectif": 2, "endpoint": "/api/interop/seances/c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b/etudiants-attendus/", "liste": [{"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G1", "groupe_syget_id": 900001, "injs_participant_id": "850001", "matricule": "SYNTH-ETU-1", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Alpha", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900001}, {"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G2", "groupe_syget_id": 900002, "injs_participant_id": "850002", "matricule": "SYNTH-ETU-2", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Bêta", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900002}]}, "contexte_academique": {"annee_academique": null, "ecue": null, "est_cursus_lmd": true, "filiere": null, "formation": {"injs_formation_id": "810001", "intitule": "Formation fictive d'interopérabilité", "syget_id": 900001, "type_formation": "SYNTH-LMD", "vague": "VAGUE-TEST"}, "module": {"syget_id": 900001, "titre": "Matière fictive"}, "niveau": null, "parcours": null, "semestre": null, "ue": null}, "enseignant": {"email": "enseignant@example.invalid", "injs_formateur_id": "820001", "nom": "FICTIF", "numero_badge": "SYNTH-ENS-1", "prenom": "Enseignant", "syget_formateur_id": 900001}, "est_mutualisee": true, "etat_pointage": "AUCUN", "event_type": "SEANCE_PUBLIEE", "groupes": [{"groupe_parent_id": null, "injs_groupe_id": "840001", "nom": "SYNTH-G1", "syget_groupe_id": 900001, "type_groupe": "TD"}, {"groupe_parent_id": null, "injs_groupe_id": "840002", "nom": "SYNTH-G2", "syget_groupe_id": 900002, "type_groupe": "TD"}], "idempotency_key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v1:SEANCE_PUBLIEE", "programmation": {"date": "2035-04-12", "duree_minutes": 120, "heure_debut": "08:00", "heure_fin": "10:00", "type_seance": "CM"}, "salle": {"batiment_nom": "Bâtiment fictif", "geolocalisation": {"actif": true, "latitude": 0.0, "longitude": 0.0, "rayon_tolerance_m": 100}, "injs_salle_id": "830001", "salle_nom": "Salle fictive", "site_nom": "Campus fictif", "syget_salle_id": 900001, "type_lieu": "COURS"}, "seance_syget_id": 900001, "seance_uuid": "c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b", "source": "SYGET-INJS", "statut": "PUBLIEE", "version": 1}
+\ No newline at end of file
+diff --git a/backend/edts/tests/fixtures/syget/modification.json b/backend/edts/tests/fixtures/syget/modification.json
+new file mode 100644
+index 0000000..7dac137
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/modification.json
+@@ -0,0 +1 @@
++{"annulation": {"annulee": false, "motif": "", "seance_origine_uuid": null}, "attendus": {"effectif": 2, "endpoint": "/api/interop/seances/c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b/etudiants-attendus/", "liste": [{"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G1", "groupe_syget_id": 900001, "injs_participant_id": "850001", "matricule": "SYNTH-ETU-1", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Alpha", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900001}, {"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G2", "groupe_syget_id": 900002, "injs_participant_id": "850002", "matricule": "SYNTH-ETU-2", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Bêta", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900002}]}, "contexte_academique": {"annee_academique": null, "ecue": null, "est_cursus_lmd": true, "filiere": null, "formation": {"injs_formation_id": "810001", "intitule": "Formation fictive d'interopérabilité", "syget_id": 900001, "type_formation": "SYNTH-LMD", "vague": "VAGUE-TEST"}, "module": {"syget_id": 900001, "titre": "Matière fictive"}, "niveau": null, "parcours": null, "semestre": null, "ue": null}, "enseignant": {"email": "enseignant@example.invalid", "injs_formateur_id": "820001", "nom": "FICTIF", "numero_badge": "SYNTH-ENS-1", "prenom": "Enseignant", "syget_formateur_id": 900001}, "est_mutualisee": true, "etat_pointage": "AUCUN", "event_type": "SEANCE_MODIFIEE", "groupes": [{"groupe_parent_id": null, "injs_groupe_id": "840001", "nom": "SYNTH-G1", "syget_groupe_id": 900001, "type_groupe": "TD"}, {"groupe_parent_id": null, "injs_groupe_id": "840002", "nom": "SYNTH-G2", "syget_groupe_id": 900002, "type_groupe": "TD"}], "idempotency_key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v2:SEANCE_MODIFIEE", "programmation": {"date": "2035-04-12", "duree_minutes": 120, "heure_debut": "09:00", "heure_fin": "11:00", "type_seance": "CM"}, "salle": {"batiment_nom": "Bâtiment fictif", "geolocalisation": {"actif": true, "latitude": 0.0, "longitude": 0.0, "rayon_tolerance_m": 100}, "injs_salle_id": "830001", "salle_nom": "Salle fictive", "site_nom": "Campus fictif", "syget_salle_id": 900001, "type_lieu": "COURS"}, "seance_syget_id": 900001, "seance_uuid": "c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b", "source": "SYGET-INJS", "statut": "MODIFIEE", "version": 2}
+\ No newline at end of file
+diff --git a/backend/edts/tests/fixtures/syget/cloture.json b/backend/edts/tests/fixtures/syget/cloture.json
+new file mode 100644
+index 0000000..05061a0
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/cloture.json
+@@ -0,0 +1 @@
++{"annulation": {"annulee": false, "motif": "", "seance_origine_uuid": null}, "attendus": {"effectif": 2, "endpoint": "/api/interop/seances/c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b/etudiants-attendus/", "liste": [{"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G1", "groupe_syget_id": 900001, "injs_participant_id": "850001", "matricule": "SYNTH-ETU-1", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Alpha", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900001}, {"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G2", "groupe_syget_id": 900002, "injs_participant_id": "850002", "matricule": "SYNTH-ETU-2", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Bêta", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900002}]}, "contexte_academique": {"annee_academique": null, "ecue": null, "est_cursus_lmd": true, "filiere": null, "formation": {"injs_formation_id": "810001", "intitule": "Formation fictive d'interopérabilité", "syget_id": 900001, "type_formation": "SYNTH-LMD", "vague": "VAGUE-TEST"}, "module": {"syget_id": 900001, "titre": "Matière fictive"}, "niveau": null, "parcours": null, "semestre": null, "ue": null}, "enseignant": {"email": "enseignant@example.invalid", "injs_formateur_id": "820001", "nom": "FICTIF", "numero_badge": "SYNTH-ENS-1", "prenom": "Enseignant", "syget_formateur_id": 900001}, "est_mutualisee": true, "etat_pointage": "CLOTUREE", "event_type": "SEANCE_CLOTUREE", "groupes": [{"groupe_parent_id": null, "injs_groupe_id": "840001", "nom": "SYNTH-G1", "syget_groupe_id": 900001, "type_groupe": "TD"}, {"groupe_parent_id": null, "injs_groupe_id": "840002", "nom": "SYNTH-G2", "syget_groupe_id": 900002, "type_groupe": "TD"}], "idempotency_key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v3:SEANCE_CLOTUREE", "programmation": {"date": "2035-04-12", "duree_minutes": 120, "heure_debut": "09:00", "heure_fin": "11:00", "type_seance": "CM"}, "salle": {"batiment_nom": "Bâtiment fictif", "geolocalisation": {"actif": true, "latitude": 0.0, "longitude": 0.0, "rayon_tolerance_m": 100}, "injs_salle_id": "830001", "salle_nom": "Salle fictive", "site_nom": "Campus fictif", "syget_salle_id": 900001, "type_lieu": "COURS"}, "seance_syget_id": 900001, "seance_uuid": "c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b", "source": "SYGET-INJS", "statut": "CLOTUREE", "version": 3}
+\ No newline at end of file
+diff --git a/backend/edts/tests/fixtures/syget/manifeste.json b/backend/edts/tests/fixtures/syget/manifeste.json
+new file mode 100644
+index 0000000..b467b5e
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/manifeste.json
+@@ -0,0 +1,35 @@
++{
++  "secret_test_public": "CLE_PUBLIQUE_FICTIVE_A_NE_JAMAIS_UTILISER",
++  "evenements": [
++    {
++      "fichier": "publication.json",
++      "sha256": "1d43556fa0890221c93b014bf33947e96708a84874a7968885e796468da81773",
++      "headers": {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-Idempotency-Key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v1:SEANCE_PUBLIEE",
++        "X-SYGET-Event-Type": "SEANCE_PUBLIEE",
++        "X-SYGET-Signature": "sha256=3afdd2bbaf54d48ff01e36a93cafa03897d6a07a856abd09b81de30bab3d0872"
++      }
++    },
++    {
++      "fichier": "modification.json",
++      "sha256": "3635c346ff36dcd165e83b751f4a6db1697a96b18b43d1aca3649013aa1e7539",
++      "headers": {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-Idempotency-Key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v2:SEANCE_MODIFIEE",
++        "X-SYGET-Event-Type": "SEANCE_MODIFIEE",
++        "X-SYGET-Signature": "sha256=2b85a2b914c6a8c4e89278ca7ed3859ac6c3efbeeeb93b7b04d2af6dcdb56831"
++      }
++    },
++    {
++      "fichier": "cloture.json",
++      "sha256": "a7654eef1ec3088e94b7d7c9be4991d18b77ef2aea3b784799736cf5ae6dc89d",
++      "headers": {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-Idempotency-Key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v3:SEANCE_CLOTUREE",
++        "X-SYGET-Event-Type": "SEANCE_CLOTUREE",
++        "X-SYGET-Signature": "sha256=f152b6a5f280aed8dd302f347f2ac1489d1fb928531afef24d9a8670829d08b4"
++      }
++    }
++  ]
++}
+diff --git a/backend/edts/tests/fixtures/syget/depublication.json b/backend/edts/tests/fixtures/syget/depublication.json
+new file mode 100644
+index 0000000..24edf4b
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/depublication.json
+@@ -0,0 +1 @@
++{"annulation": {"annulee": false, "motif": "", "seance_origine_uuid": null}, "attendus": {"effectif": 2, "endpoint": "/api/interop/seances/c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b/etudiants-attendus/", "liste": [{"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G1", "groupe_syget_id": 900001, "injs_participant_id": "850001", "matricule": "SYNTH-ETU-1", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Alpha", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900001}, {"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G2", "groupe_syget_id": 900002, "injs_participant_id": "850002", "matricule": "SYNTH-ETU-2", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Bêta", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900002}]}, "contexte_academique": {"annee_academique": null, "ecue": null, "est_cursus_lmd": true, "filiere": null, "formation": {"injs_formation_id": "810001", "intitule": "Formation fictive d'interopérabilité", "syget_id": 900001, "type_formation": "SYNTH-LMD", "vague": "VAGUE-TEST"}, "module": {"syget_id": 900001, "titre": "Matière fictive"}, "niveau": null, "parcours": null, "semestre": null, "ue": null}, "enseignant": {"email": "enseignant@example.invalid", "injs_formateur_id": "820001", "nom": "FICTIF", "numero_badge": "SYNTH-ENS-1", "prenom": "Enseignant", "syget_formateur_id": 900001}, "est_mutualisee": true, "etat_pointage": "AUCUN", "event_type": "SEANCE_DEPUBLIEE", "groupes": [{"groupe_parent_id": null, "injs_groupe_id": "840001", "nom": "SYNTH-G1", "syget_groupe_id": 900001, "type_groupe": "TD"}, {"groupe_parent_id": null, "injs_groupe_id": "840002", "nom": "SYNTH-G2", "syget_groupe_id": 900002, "type_groupe": "TD"}], "idempotency_key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v2:SEANCE_DEPUBLIEE", "programmation": {"date": "2035-04-12", "duree_minutes": 120, "heure_debut": "08:00", "heure_fin": "10:00", "type_seance": "CM"}, "salle": {"batiment_nom": "Bâtiment fictif", "geolocalisation": {"actif": true, "latitude": 0.0, "longitude": 0.0, "rayon_tolerance_m": 100}, "injs_salle_id": "830001", "salle_nom": "Salle fictive", "site_nom": "Campus fictif", "syget_salle_id": 900001, "type_lieu": "COURS"}, "seance_syget_id": 900001, "seance_uuid": "c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b", "source": "SYGET-INJS", "statut": "DEPUBLIEE", "version": 2}
+\ No newline at end of file
+diff --git a/backend/edts/tests/fixtures/syget/republication.json b/backend/edts/tests/fixtures/syget/republication.json
+new file mode 100644
+index 0000000..65c9de8
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/republication.json
+@@ -0,0 +1 @@
++{"annulation": {"annulee": false, "motif": "", "seance_origine_uuid": null}, "attendus": {"effectif": 2, "endpoint": "/api/interop/seances/c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b/etudiants-attendus/", "liste": [{"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G1", "groupe_syget_id": 900001, "injs_participant_id": "850001", "matricule": "SYNTH-ETU-1", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Alpha", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900001}, {"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G2", "groupe_syget_id": 900002, "injs_participant_id": "850002", "matricule": "SYNTH-ETU-2", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Bêta", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900002}]}, "contexte_academique": {"annee_academique": null, "ecue": null, "est_cursus_lmd": true, "filiere": null, "formation": {"injs_formation_id": "810001", "intitule": "Formation fictive d'interopérabilité", "syget_id": 900001, "type_formation": "SYNTH-LMD", "vague": "VAGUE-TEST"}, "module": {"syget_id": 900001, "titre": "Matière fictive"}, "niveau": null, "parcours": null, "semestre": null, "ue": null}, "enseignant": {"email": "enseignant@example.invalid", "injs_formateur_id": "820001", "nom": "FICTIF", "numero_badge": "SYNTH-ENS-1", "prenom": "Enseignant", "syget_formateur_id": 900001}, "est_mutualisee": true, "etat_pointage": "AUCUN", "event_type": "SEANCE_PUBLIEE", "groupes": [{"groupe_parent_id": null, "injs_groupe_id": "840001", "nom": "SYNTH-G1", "syget_groupe_id": 900001, "type_groupe": "TD"}, {"groupe_parent_id": null, "injs_groupe_id": "840002", "nom": "SYNTH-G2", "syget_groupe_id": 900002, "type_groupe": "TD"}], "idempotency_key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v3:SEANCE_PUBLIEE", "programmation": {"date": "2035-04-12", "duree_minutes": 120, "heure_debut": "08:00", "heure_fin": "10:00", "type_seance": "CM"}, "salle": {"batiment_nom": "Bâtiment fictif", "geolocalisation": {"actif": true, "latitude": 0.0, "longitude": 0.0, "rayon_tolerance_m": 100}, "injs_salle_id": "830001", "salle_nom": "Salle fictive", "site_nom": "Campus fictif", "syget_salle_id": 900001, "type_lieu": "COURS"}, "seance_syget_id": 900001, "seance_uuid": "c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b", "source": "SYGET-INJS", "statut": "PUBLIEE", "version": 3}
+\ No newline at end of file
+diff --git a/backend/edts/tests/fixtures/syget/annulation.json b/backend/edts/tests/fixtures/syget/annulation.json
+new file mode 100644
+index 0000000..bd4a9f9
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/annulation.json
+@@ -0,0 +1 @@
++{"annulation": {"annulee": true, "motif": "Annulation fictive", "seance_origine_uuid": null}, "attendus": {"effectif": 2, "endpoint": "/api/interop/seances/c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b/etudiants-attendus/", "liste": [{"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G1", "groupe_syget_id": 900001, "injs_participant_id": "850001", "matricule": "SYNTH-ETU-1", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Alpha", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900001}, {"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G2", "groupe_syget_id": 900002, "injs_participant_id": "850002", "matricule": "SYNTH-ETU-2", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Bêta", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900002}]}, "contexte_academique": {"annee_academique": null, "ecue": null, "est_cursus_lmd": true, "filiere": null, "formation": {"injs_formation_id": "810001", "intitule": "Formation fictive d'interopérabilité", "syget_id": 900001, "type_formation": "SYNTH-LMD", "vague": "VAGUE-TEST"}, "module": {"syget_id": 900001, "titre": "Matière fictive"}, "niveau": null, "parcours": null, "semestre": null, "ue": null}, "enseignant": {"email": "", "injs_formateur_id": "820001", "nom": "FICTIF Enseignant", "numero_badge": "SYNTH-ENS-1", "prenom": "", "syget_formateur_id": 900001}, "est_mutualisee": true, "etat_pointage": "AUCUN", "event_type": "SEANCE_ANNULEE", "groupes": [{"groupe_parent_id": null, "injs_groupe_id": "840001", "nom": "SYNTH-G1", "syget_groupe_id": 900001, "type_groupe": "TD"}, {"groupe_parent_id": null, "injs_groupe_id": "840002", "nom": "SYNTH-G2", "syget_groupe_id": 900002, "type_groupe": "TD"}], "idempotency_key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v4:SEANCE_ANNULEE", "programmation": {"date": "2035-04-12", "duree_minutes": 120, "heure_debut": "08:00", "heure_fin": "10:00", "type_seance": "CM"}, "salle": {"batiment_nom": "", "geolocalisation": {"actif": true, "latitude": 0.0, "longitude": 0.0, "rayon_tolerance_m": 100}, "injs_salle_id": "830001", "salle_nom": "Salle fictive", "site_nom": "", "syget_salle_id": 900001, "type_lieu": "COURS"}, "seance_syget_id": null, "seance_uuid": "c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b", "source": "SYGET-INJS", "statut": "ANNULEE", "version": 4}
+\ No newline at end of file
+diff --git a/backend/edts/tests/fixtures/syget/reprogrammation.json b/backend/edts/tests/fixtures/syget/reprogrammation.json
+new file mode 100644
+index 0000000..554d0ac
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/reprogrammation.json
+@@ -0,0 +1 @@
++{"annulation": {"annulee": false, "motif": "", "seance_origine_uuid": "c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b"}, "attendus": {"effectif": 2, "endpoint": "/api/interop/seances/6b08ff97-012e-4ae7-a15f-b108881da121/etudiants-attendus/", "liste": [{"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G1", "groupe_syget_id": 900001, "injs_participant_id": "850001", "matricule": "SYNTH-ETU-1", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Alpha", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900001}, {"dossier_etudiant_uuid": null, "filiere_code": "", "grade": "", "groupe_nom": "SYNTH-G2", "groupe_syget_id": 900002, "injs_participant_id": "850002", "matricule": "SYNTH-ETU-2", "niveau_lmd": "", "nom": "FICTIF", "prenom": "Bêta", "statut_etudiant": "INSCRIT", "syget_auditeur_id": 900002}]}, "contexte_academique": {"annee_academique": null, "ecue": null, "est_cursus_lmd": true, "filiere": null, "formation": {"injs_formation_id": "810001", "intitule": "Formation fictive d'interopérabilité", "syget_id": 900001, "type_formation": "SYNTH-LMD", "vague": "VAGUE-TEST"}, "module": {"syget_id": 900001, "titre": "Matière fictive"}, "niveau": null, "parcours": null, "semestre": null, "ue": null}, "enseignant": {"email": "enseignant@example.invalid", "injs_formateur_id": "820001", "nom": "FICTIF", "numero_badge": "SYNTH-ENS-1", "prenom": "Enseignant", "syget_formateur_id": 900001}, "est_mutualisee": true, "etat_pointage": "AUCUN", "event_type": "SEANCE_REPROGRAMMEE", "groupes": [{"groupe_parent_id": null, "injs_groupe_id": "840001", "nom": "SYNTH-G1", "syget_groupe_id": 900001, "type_groupe": "TD"}, {"groupe_parent_id": null, "injs_groupe_id": "840002", "nom": "SYNTH-G2", "syget_groupe_id": 900002, "type_groupe": "TD"}], "idempotency_key": "syget:6b08ff97-012e-4ae7-a15f-b108881da121:v1:SEANCE_REPROGRAMMEE", "programmation": {"date": "2035-04-13", "duree_minutes": 120, "heure_debut": "08:00", "heure_fin": "10:00", "type_seance": "CM"}, "salle": {"batiment_nom": "Bâtiment fictif", "geolocalisation": {"actif": true, "latitude": 0.0, "longitude": 0.0, "rayon_tolerance_m": 100}, "injs_salle_id": "830001", "salle_nom": "Salle fictive", "site_nom": "Campus fictif", "syget_salle_id": 900001, "type_lieu": "COURS"}, "seance_syget_id": 900002, "seance_uuid": "6b08ff97-012e-4ae7-a15f-b108881da121", "source": "SYGET-INJS", "statut": "PUBLIEE", "version": 1}
+\ No newline at end of file
+diff --git a/backend/edts/tests/fixtures/syget/manifeste_cycle.json b/backend/edts/tests/fixtures/syget/manifeste_cycle.json
+new file mode 100644
+index 0000000..45306a0
+--- /dev/null
++++ b/backend/edts/tests/fixtures/syget/manifeste_cycle.json
+@@ -0,0 +1,45 @@
++{
++  "secret_test_public": "CLE_PUBLIQUE_FICTIVE_A_NE_JAMAIS_UTILISER",
++  "evenements": [
++    {
++      "fichier": "depublication.json",
++      "sha256": "8915cfd2d2ac49106d552e4bb51791a8ae1b324b97a299f062da358e0e90bc2e",
++      "headers": {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-Idempotency-Key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v2:SEANCE_DEPUBLIEE",
++        "X-SYGET-Event-Type": "SEANCE_DEPUBLIEE",
++        "X-SYGET-Signature": "sha256=e776bbd46152539fa27b6a6f54ec1ada5841dfa372b3e345c642710d1dc40d68"
++      }
++    },
++    {
++      "fichier": "republication.json",
++      "sha256": "5759d3df6186faadb2f8c7109219f6714cfd7ac08cc6794f9d04b0dd29c5a162",
++      "headers": {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-Idempotency-Key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v3:SEANCE_PUBLIEE",
++        "X-SYGET-Event-Type": "SEANCE_PUBLIEE",
++        "X-SYGET-Signature": "sha256=ed2516b676b714834a1bccfa982356f8a99f63cbd76da71ff4fc6d3778b24cdd"
++      }
++    },
++    {
++      "fichier": "annulation.json",
++      "sha256": "58554aacb337a41256188d237545e6c3b6c0f011f0d3932d3e265f301a99d585",
++      "headers": {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-Idempotency-Key": "syget:c9e3b0ae-2af1-4d40-8b3c-932580bb7b1b:v4:SEANCE_ANNULEE",
++        "X-SYGET-Event-Type": "SEANCE_ANNULEE",
++        "X-SYGET-Signature": "sha256=9a0dce9445a8f82e88034495cb31d63c913033256441e8402cdd80b081009a35"
++      }
++    },
++    {
++      "fichier": "reprogrammation.json",
++      "sha256": "a1b9400d40c8c9248979b009f91ac915cb6f5f287348d732548fefa5b358ad50",
++      "headers": {
++        "Content-Type": "application/json; charset=utf-8",
++        "X-Idempotency-Key": "syget:6b08ff97-012e-4ae7-a15f-b108881da121:v1:SEANCE_REPROGRAMMEE",
++        "X-SYGET-Event-Type": "SEANCE_REPROGRAMMEE",
++        "X-SYGET-Signature": "sha256=50990bde053181bbedb3d01afb5fe51c76c19da74ca2d0dd513d1745336b7f6c"
++      }
++    }
++  ]
++}
