@@ -101,11 +101,11 @@ def _fmt_date_synthese(d: datetime.date) -> str:
 
 
 def _fmt_heure_synthese(t: datetime.time) -> str:
-    return f"{t.hour:02d} H"
+    return f"{t.hour:02d}H{t.minute:02d}"
 
 
 def _fmt_plage_synthese(debut: datetime.time, fin: datetime.time) -> str:
-    return f"{_fmt_heure_synthese(debut)}-{_fmt_heure_synthese(fin)}"
+    return f"{_fmt_heure_synthese(debut)} - {_fmt_heure_synthese(fin)}"
 
 
 def _fmt_volume_synthese(heures: int) -> str:

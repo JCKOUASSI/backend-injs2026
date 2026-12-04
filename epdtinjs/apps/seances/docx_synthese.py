@@ -79,11 +79,11 @@ def _fmt_date(d: datetime.date) -> str:
 
 
 def _fmt_heure(t: datetime.time) -> str:
-    return f"{t.hour:02d} H"
+    return f"{t.hour:02d}H{t.minute:02d}"
 
 
 def _fmt_plage(debut: datetime.time, fin: datetime.time) -> str:
-    return f"{_fmt_heure(debut)}-{_fmt_heure(fin)}"
+    return f"{_fmt_heure(debut)} - {_fmt_heure(fin)}"
 
 
 def _fmt_volume(heures: int) -> str:
