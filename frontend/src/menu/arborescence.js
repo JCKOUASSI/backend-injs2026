@@ -307,32 +307,19 @@ export const ARBORESCENCE = [
     ],
   },
 
-  // ------------------------------------------------------------------ GET-INJS
+  // ------------------------------------------------------------------ SYGET
   {
-    id: 'get_injs',
-    libelle: 'GET INJS APP',
+    id: 'syget',
+    libelle: 'SYGET',
     sousTitre: 'Gestion des Emplois du Temps',
-    icone: 'bi-calendar-week',
+    icone: 'bi-calendar2-check',
     droit: { legacy: [['web', 'operationnel']] },
     enfants: [
       {
-        // Tableau de bord du module = la page d'accueil GET INJS APP
-        // (pilotage : indicateurs, charge, générations, imports).
-        id: 'get_injs.tableau_bord',
+        id: 'syget.tableau_bord',
         libelle: 'Tableau de bord',
-        description: 'Pilotage du module',
+        description: 'Pilotage SYGET et indicateurs EDT',
         icone: 'bi-speedometer2',
-        chemin: '/get-injs-app',
-        droit: {
-          curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        id: 'syget.hub',
-        libelle: 'SYGET (Nouveau)',
-        description: 'Gestion des emplois du temps SYGET et publication Présences QR',
-        icone: 'bi-calendar2-check',
         chemin: '/syget',
         droit: {
           curp: ['edt.creneau.consulter'],
@@ -340,159 +327,68 @@ export const ARBORESCENCE = [
         },
       },
       {
-        id: 'get_injs.tableau',
-        libelle: 'Emplois du temps',
-        description: 'Grille hebdomadaire',
+        id: 'syget.formations',
+        libelle: 'Formations & Modules',
+        description: 'Référentiels formations et modules synchronisés',
+        icone: 'bi-journal-bookmark',
+        chemin: '/syget?tab=formations',
+        droit: {
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
+        id: 'syget.groupes',
+        libelle: 'Groupes',
+        description: 'Gestion des groupes pédagogiques SYGET',
+        icone: 'bi-people',
+        chemin: '/syget?tab=groupes',
+        droit: {
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
+        id: 'syget.seances',
+        libelle: 'Séances & Publication',
+        description: 'Planification et publication canonique des séances',
         icone: 'bi-calendar3',
-        chemin: '/edt',
+        chemin: '/syget?tab=seances',
         droit: {
           curp: ['edt.creneau.consulter', 'edt.emploi_du_temps.generer'],
           legacy: [['web', 'operationnel']],
         },
       },
       {
-        id: 'get_injs.simulation',
-        libelle: 'Simulation',
-        description: 'Tester un périmètre EDT sans modifier les emplois du temps',
+        id: 'syget.simulation',
+        libelle: 'Simulation & Génération',
+        description: 'Génération automatique sans conflit et audit des conflits',
         icone: 'bi-bezier2',
-        chemin: '/edt/simulation',
+        chemin: '/syget?tab=simulation',
         droit: {
           curp: ['edt.emploi_du_temps.generer'],
           legacy: [['web', 'operationnel']],
         },
       },
       {
-        // Demande 21 : entrée d'échelle annuelle — import du fichier des
-        // inscrits puis EDT de TOUTES les cohortes de l'année en une passe.
-        id: 'get_injs.generation_annuelle',
-        libelle: 'Génération',
-        description: 'Moteur LMD',
-        icone: 'bi-gear',
-        chemin: '/edt/generation-annuelle',
-        droit: {
-          curp: ['edt.emploi_du_temps.generer'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // Dimensionnement dynamique : promotions réelles, groupes
-        // nécessaires (capacité cible paramétrable), EDT à produire
-        // dérivés et anomalies — calculés par le moteur, jamais imposés.
-        id: 'get_injs.dimensionnement',
-        libelle: 'Dimensionnement',
-        description: 'Besoins de planification',
-        icone: 'bi-sliders',
-        chemin: '/edt/dimensionnement',
+        id: 'syget.interop',
+        libelle: 'Interop & Présences QR',
+        description: 'Registre canonique, outbox et retours de pointage',
+        icone: 'bi-qr-code',
+        chemin: '/syget?tab=interop',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
         },
       },
       {
-        // Fenêtre dédiée « Importer les étudiants inscrits » (situation 2,
-        // fichier externe) : dépôt, reconstruction du parcours, génération
-        // enchaînée et journal des imports. La zone d'import de l'écran de
-        // génération reste également disponible.
-        id: 'get_injs.import',
-        libelle: 'Import étudiants',
-        description: 'Fichier externe',
-        icone: 'bi-upload',
-        chemin: '/edt/import-etudiants',
-        droit: {
-          curp: ['edt.emploi_du_temps.generer'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // Population étudiante réelle d'une année, toutes origines
-        // (inscriptions administratives validées + fichier externe
-        // importé), fusionnée et paginée par le module. La gestion
-        // administrative des inscriptions reste dans le menu Scolarité.
-        id: 'get_injs.inscrits',
-        libelle: 'Étudiants inscrits',
-        description: 'Populations',
-        icone: 'bi-people',
-        chemin: '/edt/etudiants-inscrits',
-        droit: {
-          curp: ['edt.creneau.consulter', 'scolarite.inscription_administrative.consulter'],
-          legacy: [['web', 'operationnel'], ['scolarite', 'voir']],
-        },
-      },
-      {
-        id: 'get_injs.referentiels',
-        libelle: 'Référentiels',
-        description: 'INJS 2026',
-        icone: 'bi-collection',
-        chemin: '/edt/referentiels',
-        droit: {
-          curp: ['patrimoine.espace.consulter', 'edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // Documentation technique du module : page de conception du hub
-        // (architecture, algorithme, API, modèle de données, commandes,
-        // exigences) ; le document complet s'y télécharge au format texte.
-        id: 'get_injs.conception',
-        libelle: 'Conception',
-        description: 'Documentation',
-        icone: 'bi-file-earmark-text',
-        chemin: '/edt/conception',
+        id: 'syget.archives_get_injs',
+        libelle: 'Archives GET INJS',
+        description: 'Consultation historique en lecture seule',
+        icone: 'bi-archive',
+        chemin: '/edt',
         droit: {
           curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // Écran générique historique « Salles & espaces », conservé hors
-        // menu : la page Référentiels du hub couvre ces données (onglet
-        // Bâtiments & salles) et les liens existants (EDT, Génération,
-        // Scolarité) restent joignables.
-        id: 'get_injs.salles_espaces',
-        masque: true,
-        libelle: 'Salles & espaces',
-        description: 'Espaces physiques',
-        icone: 'bi-door-open',
-        chemin: '/edt/salles-espaces',
-        ecran: 'salles_espaces',
-        droit: {
-          curp: ['patrimoine.espace.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        id: 'get_injs.disponibilites',
-        masque: true,
-        libelle: 'Disponibilités',
-        chemin: '/edt/disponibilites',
-        ecran: 'disponibilites',
-        droit: {
-          curp: [
-            'enseignants.disponibilite.consulter',
-            'enseignants.indisponibilite.consulter',
-          ],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        id: 'get_injs.conflits',
-        masque: true,
-        libelle: 'Conflits & contraintes',
-        chemin: '/edt/conflits',
-        ecran: 'conflits_edt',
-        droit: {
-          curp: ['edt.conflit.resoudre', 'edt.contrainte.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        id: 'get_injs.export',
-        masque: true,
-        libelle: 'Export / Impression',
-        chemin: '/edt/export',
-        ecran: 'export_edt',
-        droit: {
-          curp: ['exports.export.generer', 'exports.export.imprimer'],
           legacy: [['web', 'operationnel']],
         },
       },
