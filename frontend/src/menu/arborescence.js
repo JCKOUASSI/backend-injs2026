@@ -339,8 +339,8 @@ export const ARBORESCENCE = [
       },
       {
         id: 'syget.auditeurs',
-        libelle: 'Auditeurs',
-        description: 'Répertoire des auditeurs inscrits et affectations groupes',
+        libelle: 'Étudiants',
+        description: 'Répertoire des étudiants inscrits et affectations groupes',
         icone: 'bi-people',
         chemin: '/syget?tab=auditeurs',
         droit: {
@@ -350,8 +350,8 @@ export const ARBORESCENCE = [
       },
       {
         id: 'syget.formateurs',
-        libelle: 'Formateurs',
-        description: 'Référentiel formateurs, spécialités et affectations',
+        libelle: 'Enseignants',
+        description: 'Référentiel enseignants, spécialités et affectations',
         icone: 'bi-person-badge',
         chemin: '/syget?tab=formateurs',
         droit: {
