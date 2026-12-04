@@ -154,8 +154,12 @@ def occurrence_planifiee_du_jour(affectation, date):
 
 
 def est_seance_du_jour(affectation, date):
-    """Séance badgeable : contrat legacy conservé, v2 QR attesté seulement."""
-    if not affectation.actif or not occurrence_planifiee_du_jour(affectation, date):
+    """Séance badgeable : contrat legacy conservé + séances publiées par SYGET."""
+    if not affectation.actif:
+        return False
+    if (affectation.cle_occurrence_v2 or '').startswith('SYGET-'):
+        return affectation.date_seance == date
+    if not occurrence_planifiee_du_jour(affectation, date):
         return False
     if affectation.cle_occurrence_v2 or affectation.date_seance:
         # Aucun flux d'attestation Participant n'existe encore. Refus O(1)
@@ -167,9 +171,16 @@ def est_seance_du_jour(affectation, date):
 
 def horodatages(affectation, date):
     """(début, fin) datés de l'occurrence de séance pour `date`."""
-    ct = affectation.creneau_template
-    debut = timezone.make_aware(datetime.combine(date, ct.heure_debut))
-    fin = timezone.make_aware(datetime.combine(date, ct.heure_fin))
+    from datetime import time as _time
+    if affectation.minute_debut is not None and affectation.minute_fin is not None and affectation.minute_fin > affectation.minute_debut:
+        h_debut = _time(affectation.minute_debut // 60, affectation.minute_debut % 60)
+        h_fin = _time(affectation.minute_fin // 60, affectation.minute_fin % 60)
+    else:
+        ct = affectation.creneau_template
+        h_debut = ct.heure_debut
+        h_fin = ct.heure_fin
+    debut = timezone.make_aware(datetime.combine(date, h_debut))
+    fin = timezone.make_aware(datetime.combine(date, h_fin))
     if fin <= debut:  # créneau nocturne résiduel : borne haute + 1 jour
         fin += timedelta(days=1)
     return debut, fin
