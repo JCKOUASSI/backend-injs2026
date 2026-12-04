@@ -21,12 +21,23 @@ PROXY_PREFIX = "/syget-app"
 _HTML_URL_RE = re.compile(r'(href|src|action)=(["\'])/(?!syget-app/|/)(.*?)(\2)', re.IGNORECASE)
 
 
+_EMBED_HIDE_NAV_CSS = (
+    "<style>"
+    ".app-sidebar, .mobile-topbar, #nav-sidebar, #toggle-nav-sidebar { display: none !important; }"
+    ".app-shell { padding: 12px !important; gap: 0 !important; }"
+    ".app-main, .main-content { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }"
+    "</style></head>"
+)
+
+
 def _rewrite_html(html: bytes) -> bytes:
     try:
         text = html.decode("utf-8")
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
+    if "</head>" in text:
+        text = text.replace("</head>", _EMBED_HIDE_NAV_CSS, 1)
     return text.encode("utf-8")
 
 
