@@ -50,6 +50,13 @@ def _rewrite_html(html: bytes) -> bytes:
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
+    # Autoriser le téléchargement des exports (PDF/ZIP/Excel/DOCX) depuis l'iframe
+    text = re.sub(
+        r'(<a\b(?![^>]*\btarget=)[^>]*\bhref=["\'][^"\']*export[^"\']*["\'][^>]*)(>)',
+        r'\1 target="_blank" rel="noopener"\2',
+        text,
+        flags=re.IGNORECASE,
+    )
     if "</head>" in text:
         text = text.replace("</head>", _EMBED_HIDE_NAV_CSS, 1)
     return text.encode("utf-8")
@@ -98,7 +105,7 @@ def syget_proxy(request, subpath: str = ""):
 
     opener = urllib.request.build_opener(_NoRedirect)
     try:
-        resp = opener.open(req, timeout=20)
+        resp = opener.open(req, timeout=180)
         status = resp.status
         raw = resp.read()
         resp_headers = resp.headers
