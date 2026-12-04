@@ -17,8 +17,11 @@ export const sygetApi = {
   getGroupes: () => api.get('/syget/groupes/'),
   createGroupe: (payload) => api.post('/syget/groupes/', payload),
   publierGroupe: (id) => api.post(`/syget/groupes/${id}/publier/`),
+  genererPlanningGroupe: (id, payload) =>
+    api.post(`/syget/groupes/${id}/generer-planning/`, payload),
 
   getSeances: () => api.get('/syget/seances/'),
+  getConflits: () => api.get('/syget/seances/conflits/'),
   createSeance: (payload) => api.post('/syget/seances/', payload),
   publierSeance: (id) => api.post(`/syget/seances/${id}/publier/`),
 

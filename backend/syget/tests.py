@@ -99,3 +99,48 @@ class SygetInjsLmdTests(TestCase):
         ack = self.client.post(f"/api/interop/evenements/{evs[0]['event_uuid']}/acquitter/")
         self.assertEqual(ack.status_code, 200)
         self.assertTrue(ack.json()["consomme_par_pull"])
+
+    def test_generer_planning_evite_conflits_et_mode_simulation(self):
+        # self.seance occupe déjà le 2026-12-10 08:00-10:00 (jeudi) en Amphi 1
+        # 1. Mode simulation (dry_run=True) : ne crée aucune séance en base
+        sim = self.client.post(
+            f"/api/syget/groupes/{self.groupe.pk}/generer-planning/",
+            {
+                "module": self.module.pk,
+                "date_debut": "2026-12-10",
+                "heure_debut": "08:00",
+                "heure_fin": "10:00",
+                "nb_seances": 3,
+                "salle_nom": "Amphi 1",
+                "dry_run": True,
+            },
+            format="json",
+        )
+        self.assertEqual(sim.status_code, 200)
+        body = sim.json()
+        self.assertTrue(body["dry_run"])
+        self.assertEqual(body["nb_planifiees"], 3)
+        self.assertEqual(body["nb_conflits_evites"], 1)  # 2026-12-10 sauté !
+        self.assertEqual(SygetSeance.objects.count(), 1)
+
+        # 2. Génération réelle (dry_run=False) : crée 3 séances sans conflit
+        real = self.client.post(
+            f"/api/syget/groupes/{self.groupe.pk}/generer-planning/",
+            {
+                "module": self.module.pk,
+                "date_debut": "2026-12-10",
+                "heure_debut": "08:00",
+                "heure_fin": "10:00",
+                "nb_seances": 3,
+                "salle_nom": "Amphi 1",
+                "dry_run": False,
+            },
+            format="json",
+        )
+        self.assertEqual(real.status_code, 201)
+        self.assertEqual(SygetSeance.objects.count(), 4)
+
+        # 3. Audit des conflits : 0 conflit détecté
+        conflits = self.client.get("/api/syget/seances/conflits/")
+        self.assertEqual(conflits.status_code, 200)
+        self.assertEqual(conflits.json()["count"], 0)

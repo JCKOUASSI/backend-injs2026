@@ -4,6 +4,7 @@ Vues DRF SYGET + Interop intégrées dans INJS LMD (`backend/syget`).
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -31,6 +32,10 @@ from syget.serializers import (
     SygetSpecialiteSerializer,
     SygetTypeFormationSerializer,
     SyncOutboxEventSerializer,
+)
+from syget.planning_engine import (
+    auditer_tous_les_conflits,
+    generer_planning_groupe,
 )
 from syget.services import (
     SygetInteropError,
@@ -119,11 +124,48 @@ class SygetGroupeViewSet(viewsets.ModelViewSet):
             }
         )
 
+    @action(detail=True, methods=["post"], url_path="generer-planning")
+    def generer_planning(self, request, pk=None):
+        groupe = self.get_object()
+        module_id = request.data.get("module")
+        module = SygetModule.objects.filter(pk=module_id).first()
+        if not module:
+            return _err("VALIDATION_ERROR", "Module SYGET invalide.", 400)
+        try:
+            date_debut = datetime.date.fromisoformat(str(request.data.get("date_debut")))
+            heure_debut = datetime.time.fromisoformat(str(request.data.get("heure_debut", "08:00")))
+            heure_fin = datetime.time.fromisoformat(str(request.data.get("heure_fin", "10:00")))
+            nb_seances = min(max(int(request.data.get("nb_seances", 5)), 1), 60)
+        except (TypeError, ValueError):
+            return _err("VALIDATION_ERROR", "Paramètres de date/horaire/nb_seances invalides.", 400)
+
+        dry_run = bool(request.data.get("dry_run", False))
+        result = generer_planning_groupe(
+            groupe=groupe,
+            module=module,
+            date_debut=date_debut,
+            nb_seances=nb_seances,
+            heure_debut=heure_debut,
+            heure_fin=heure_fin,
+            site_nom=str(request.data.get("site_nom", "INJS Marcory")),
+            batiment_nom=str(request.data.get("batiment_nom", "Bloc A")),
+            salle_nom=str(request.data.get("salle_nom", "")),
+            formateur_nom=str(request.data.get("formateur_nom", "")),
+            formateur_prenom=str(request.data.get("formateur_prenom", "")),
+            dry_run=dry_run,
+        )
+        return Response(result, status=status.HTTP_200_OK if dry_run else status.HTTP_201_CREATED)
+
 
 class SygetSeanceViewSet(viewsets.ModelViewSet):
     queryset = SygetSeance.objects.select_related("groupe", "groupe__formation", "module").all()
     serializer_class = SygetSeanceSerializer
     permission_classes = [IsAuthenticated]
+
+    @action(detail=False, methods=["get"], url_path="conflits")
+    def conflits(self, request):
+        items = auditer_tous_les_conflits()
+        return Response({"count": len(items), "conflits": items})
 
     @action(detail=True, methods=["post"], url_path="publier")
     def publier(self, request, pk=None):
