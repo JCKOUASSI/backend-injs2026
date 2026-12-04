@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import QRCode from 'qrcode'
 import api from '../../services/api'
 import { formatHeure, messageErreur } from './commun'
@@ -252,6 +253,14 @@ export default function PosteBadgeage() {
                 <button className="btn btn-outline-secondary btn-sm" onClick={() => ouvrirQr(true)} disabled={!seanceId}>
                   <i className="bi bi-arrow-repeat me-1"></i>Régénérer
                 </button>
+                {jeton && (
+                  <Link
+                    to={`/presences/scan-edt?token=${encodeURIComponent(jeton)}`}
+                    className="btn btn-outline-primary btn-sm"
+                  >
+                    <i className="bi bi-phone me-1"></i>Ouvrir la page de badgeage
+                  </Link>
+                )}
               </div>
               {seance && (
                 <p className="text-muted mt-3 mb-0">
