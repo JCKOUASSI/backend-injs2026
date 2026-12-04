@@ -1,0 +1,616 @@
+openapi: 3.0.3
+info:
+  title: SYGET-INJS ↔ INJS LMD API contract
+  description: |
+    Contrat API sécurisé SYGET (maître emploi du temps) ↔ INJS LMD (maître
+    identités/inscriptions/référentiels) ↔ Présences QR (maître présence).
+    GET INJS APP remplacé. Synchrones + événementiel outbox reliable.
+    Pas de connexion directe aux tables internes. Source vérifiée SYGET
+    `docs/openapi.yaml` ; cible documentée. Aucune modification SYGET.
+  version: 1.0.0
+  contact:
+    name: SYGET-INJS
+servers:
+  - url: https://syget.injs.local
+    description: SYGET-INJS
+  - url: https://injs-lmd.injs.local
+    description: INJS LMD (backend)
+  - url: https://presences-qr.injs.local
+    description: Présences QR
+tags:
+  - name: interop-injs-presences-qr
+  - name: formations
+  - name: seances
+  - name: referentiels
+  - name: outbox
+  - name: sso
+
+security:
+  - interopBearer: []
+  - interopHeader: []
+  - sessionAuth: []
+
+paths:
+  /api/openapi.yaml:
+    get:
+      tags: [interop-injs-presences-qr]
+      summary: Spécification OpenAPI SYGET
+      security:
+        - sessionAuth: []
+        - interopBearer: []
+      responses:
+        "200":
+          description: YAML OpenAPI
+          content:
+            application/yaml:
+              schema: {type: string}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/interop/referentiel-injs/:
+    get:
+      tags: [referentiels, interop-injs-presences-qr]
+      summary: État et compteurs du référentiel officiel INJS-LMD chargé dans SYGET
+      security: &interopAuth
+        - interopBearer: []
+        - interopHeader: []
+        - sessionAuth: []
+      responses:
+        "200":
+          description: Résumé du référentiel INJS-LMD
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/interop/seances/:
+    get:
+      tags: [seances, interop-injs-presences-qr]
+      summary: Séances publiées vers Présences QR (seance_uuid)
+      security: *interopAuth
+      parameters:
+        - {name: date, in: query, schema: {type: string, format: date}}
+        - {name: formation_id, in: query, schema: {type: string}}
+        - {name: groupe_id, in: query, schema: {type: string}}
+        - {name: statut, in: query, schema: {type: string}}
+        - {name: publiees_seulement, in: query, schema: {type: boolean, default: true}}
+        - {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 500}}
+      responses:
+        "200":
+          description: Liste séances canoniques (max 500 avant scope; pas pagination complète; no drafts)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/SeanceCanonique"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/seances/{seance_uuid}/:
+    get:
+      tags: [seances, interop-injs-presences-qr]
+      summary: Détail séance canonique
+      security: *interopAuth
+      parameters:
+        - {name: seance_uuid, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Séance canonique
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SeanceCanonique"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/seances/{seance_uuid}/etudiants-attendus/:
+    get:
+      tags: [seances, interop-injs-presences-qr]
+      summary: Étudiants attendus (groupe, sous-groupe, mutualisation)
+      description: Liste dédoublonnée; figée à l'ouverture/premier pointage (InstantaneAttendusSeance); pas preuve inscription active; quarantaine→409.
+      security: *interopAuth
+      parameters:
+        - {name: seance_uuid, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Attendus
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Attendus"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/seances/{seance_uuid}/notifier-pointage/:
+    post:
+      tags: [seances, interop-injs-presences-qr]
+      summary: Callback Présences QR -> SYGET (état pointage)
+      description: |
+        Présences QR reste maître. SYGET verrouille/protège. État moins
+        protecteur ne remplace pas; nb ne diminue pas; dédupliqué; quarantaine
+        conservatoire 409; outbox suspendue; no automatic unlock. Contrat local
+        SYGET à valider avec Présences QR.
+      security: *interopAuth
+      parameters:
+        - {name: seance_uuid, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NotifierPointageReq"}
+            examples:
+              ouverture:
+                value: {etat_pointage: OUVERTE_EN_COURS, nb_pointages: 0}
+              pointee:
+                value: {etat_pointage: DEJA_POINTEE, nb_pointages: 5}
+              cloture:
+                value: {etat_pointage: CLOTUREE, nb_pointages: 30}
+      responses:
+        "200":
+          description: État conservé SYGET (peut être plus avancé)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NotifierPointageResp"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /api/interop/seances/{seance_uuid}/depublier/:
+    post:
+      tags: [seances, interop-injs-presences-qr]
+      summary: Dépublier une séance
+      security: *interopAuth
+      parameters:
+        - {name: seance_uuid, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {motif: {type: string}}
+      responses:
+        "200": {description: Dépubliée, content: {application/json: {schema: {$ref: "#/components/schemas/Ack"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/seances/syget/{seance_pk}/publier/:
+    post:
+      tags: [seances, interop-injs-presences-qr]
+      summary: Publier une séance SYGET
+      security: *interopAuth
+      parameters:
+        - {name: seance_pk, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200": {description: Publiée, content: {application/json: {schema: {$ref: "#/components/schemas/Ack"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/groupes/{groupe_pk}/publier/:
+    post:
+      tags: [seances, interop-injs-presences-qr]
+      summary: Publier le planning d'un groupe
+      description: publier_planning_groupe + preparer_regeneration_groupe + reconcilier_registres_apres_regeneration + atomic.
+      security: *interopAuth
+      parameters:
+        - {name: groupe_pk, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200": {description: Publié, content: {application/json: {schema: {$ref: "#/components/schemas/Ack"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/evenements/:
+    get:
+      tags: [outbox, interop-injs-presences-qr]
+      summary: Outbox SyncOutboxEvent (pull)
+      security: *interopAuth
+      parameters:
+        - {name: apres, in: query, schema: {type: integer, minimum: 0, default: 0}, description: "Cursor id; id n'est pas ordre de commit; peut rater; dédupliquer."}
+        - {name: non_consommes, in: query, schema: {type: boolean, default: false}}
+        - {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 300, default: 100}}
+      responses:
+        "200":
+          description: Événements
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/SyncOutboxEvent"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/evenements/{event_id}/acquitter/:
+    post:
+      tags: [outbox, interop-injs-presences-qr]
+      summary: Accusé de réception (consomme_par_pull / DELIVERED)
+      security: *interopAuth
+      parameters:
+        - {name: event_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200": {description: Acquitté, content: {application/json: {schema: {$ref: "#/components/schemas/Ack"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/interop/outbox/livrer/:
+    post:
+      tags: [outbox, interop-injs-presences-qr]
+      summary: Flush outbox -> Présences QR signed push
+      description: HTTPS, no redirect, X-Idempotency-Key, X-SYGET-Event-Type, X-SYGET-Signature sha256; backoff min(60,2**min(tentatives,5)); SELECT FOR UPDATE; no outer transaction; 503 if not configured; 409 if suspended.
+      security: *interopAuth
+      responses:
+        "200": {description: Livré/retry, content: {application/json: {schema: {$ref: "#/components/schemas/Ack"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /api/interop/reprise/evenements/:
+    get:
+      tags: [outbox, interop-injs-presences-qr]
+      summary: Reprise Outbox v1 (inerte par défaut)
+      description: INTEROP_REPRISE_OUTBOX_ACTIVE + INTEROP_REPRISE_CONSOMMATEURS; revendiquer; bail; generation; retention; 204/503/409.
+      security: *interopAuth
+      parameters:
+        - {name: consommateur, in: query, required: true, schema: {type: string}}
+        - {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 300, default: 100}}
+      responses:
+        "200": {description: Propositions, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/PropositionLivraison"}}}}}
+        "204": {description: Aucune}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /api/interop/reprise/evenements/{event_uid}/accuse/:
+    post:
+      tags: [outbox, interop-injs-presences-qr]
+      summary: Accusé reprise (APPLIQUE/REJETE + generation)
+      security: *interopAuth
+      parameters:
+        - {name: event_uid, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [etat, generation]
+              properties:
+                etat: {type: string, enum: [APPLIQUE, REJETE]}
+                generation: {type: integer}
+                motif: {type: string}
+      responses:
+        "200": {description: Accusé, content: {application/json: {schema: {$ref: "#/components/schemas/Ack"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /api/seances/{pk}/:
+    get:
+      tags: [seances]
+      summary: Détail séance SYGET (session scope)
+      security: [{sessionAuth: []}, {interopBearer: []}, {interopHeader: []}]
+      parameters: [{name: pk, in: path, required: true, schema: {type: integer}}]
+      responses:
+        "200": {description: Séance, content: {application/json: {schema: {$ref: "#/components/schemas/Seance"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [seances]
+      summary: Modification séance (PATCH_ALLOWED_FIELDS) + recheck publication
+      security: [{sessionAuth: []}]
+      parameters: [{name: pk, in: path, required: true, schema: {type: integer}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PatchSeance"}
+      responses:
+        "200": {description: Modifiée, content: {application/json: {schema: {$ref: "#/components/schemas/Seance"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /api/formations/:
+    get:
+      tags: [formations]
+      summary: Liste formations scope
+      security: [{sessionAuth: []}, {interopBearer: []}, {interopHeader: []}]
+      responses:
+        "200": {description: Formations, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/FormationSummary"}}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /api/formations/{pk}/seances/:
+    get:
+      tags: [formations, seances]
+      summary: Séances d'une formation scope
+      security: [{sessionAuth: []}, {interopBearer: []}, {interopHeader: []}]
+      parameters: [{name: pk, in: path, required: true, schema: {type: integer}}]
+      responses:
+        "200": {description: Séances, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Seance"}}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+      description: Cookie session Django + CSRF sur unsafe + RBAC + scope. Cible SSO OIDC (doc 7) pour humains.
+    interopBearer:
+      type: http
+      scheme: bearer
+      description: SYGET_INTEROP_API_TOKEN / INJS_LMD_API_TOKEN service. hmac.compare_digest. token vide => no token. Service global scope.
+    interopHeader:
+      type: apiKey
+      in: header
+      name: X-Interop-Token
+      description: Variante service token. 
+    webhookSignature:
+      type: apiKey
+      in: header
+      name: X-SYGET-Signature
+      description: sha256=<hmac-sha256-hex> secret PRESENCES_QR_WEBHOOK_SECRET exact body.
+    idempotencyKey:
+      type: apiKey
+      in: header
+      name: X-Idempotency-Key
+      description: Idempotency-Key / idempotency_key unique. syget:<seance_uuid>:v<version>:<EVENT>.
+
+  responses:
+    BadRequest: {description: "400 invalid JSON (profondeur<=64), etat, nb, PATCH_ALLOWED, motif; no modification.", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+    Unauthorized: {description: "401 auth required.", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+    Forbidden: {description: "403 RBAC/scope/CSRF/ConsommateurRefuse.", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+    NotFound: {description: "404 not found.", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+    Conflict: {description: "409 version/locked/quarantaine/CleOutbox/transition/outbox-suspendue", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+    Unprocessable: {description: "422 EtatIncoherent.", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+    Unavailable: {description: "503 feature off / push config / outbox suspended.", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, example: CONFLICT}
+        message: {type: string}
+        details: {type: object, additionalProperties: true, nullable: true}
+        request_id: {type: string, nullable: true}
+        fields: {type: object, additionalProperties: true, nullable: true}
+
+    Ack:
+      type: object
+      properties:
+        ok: {type: boolean, default: true}
+        seance_uuid: {type: string, format: uuid, nullable: true}
+        event_id: {type: integer, nullable: true}
+        statut: {type: string, nullable: true}
+        message: {type: string, nullable: true}
+
+    FormationSummary:
+      type: object
+      properties:
+        id: {type: integer}
+        intitule: {type: string}
+        vague: {type: string, nullable: true}
+        date_debut: {type: string, format: date, nullable: true}
+        date_fin: {type: string, format: date, nullable: true}
+        responsable_id: {type: integer, nullable: true}
+
+    Seance:
+      type: object
+      properties:
+        id: {type: integer}
+        groupe_id: {type: integer}
+        groupe_nom: {type: string}
+        module_id: {type: integer}
+        module_titre: {type: string}
+        date: {type: string, format: date}
+        heure_debut: {type: string, example: "08:00"}
+        heure_fin: {type: string, example: "10:00"}
+        duree_minutes: {type: integer, minimum: 1}
+        site_nom: {type: string, nullable: true}
+        batiment_nom: {type: string, nullable: true}
+        salle_nom: {type: string, nullable: true}
+        salle_id: {type: integer, nullable: true}
+        formateur_nom: {type: string, nullable: true}
+        formateur_prenom: {type: string, nullable: true}
+        formateur_numero: {type: string, nullable: true}
+        formateur_email: {type: string, nullable: true}
+        formateur_referentiel_id: {type: integer, nullable: true}
+
+    PatchSeance:
+      type: object
+      additionalProperties: false
+      properties:
+        date: {type: string, format: date}
+        heure_debut: {type: string, example: "08:00"}
+        heure_fin: {type: string, example: "10:00"}
+        site_nom: {type: string}
+        batiment_nom: {type: string}
+        salle_nom: {type: string}
+        formateur_nom: {type: string}
+        formateur_prenom: {type: string}
+        formateur_numero: {type: string}
+        formateur_email: {type: string, format: email}
+      description: PATCH_ALLOWED_FIELDS + verifier_seance_modifiable + atomic + select_for_update + empreinte + recalc duree + relink salle/formateur.
+
+    NotifierPointageReq:
+      type: object
+      required: [etat_pointage]
+      properties:
+        etat_pointage:
+          type: string
+          enum: [AUCUN, OUVERTE_EN_COURS, DEJA_POINTEE, CLOTUREE]
+          description: normalisé majuscules/trim.
+        nb_pointages:
+          description: entier 0..2147483647; chaîne entière acceptée; absent/null/vide=0.
+          oneOf:
+            - {type: integer, nullable: true, minimum: 0, maximum: 2147483647}
+            - {type: string}
+
+    NotifierPointageResp:
+      type: object
+      properties:
+        seance_uuid: {type: string, format: uuid}
+        statut: {type: string}
+        etat_pointage: {type: string, enum: [AUCUN, OUVERTE_EN_COURS, DEJA_POINTEE, CLOTUREE]}
+        nb_pointages_signales: {type: integer, minimum: 0}
+        verrouillee: {type: boolean}
+        mise_en_quarantaine: {type: boolean, nullable: true}
+        resume_enregistre: {type: boolean, nullable: true}
+
+    ContextAcademique:
+      type: object
+      properties:
+        est_cursus_lmd: {type: boolean}
+        annee_academique: {type: object, nullable: true, properties: {syget_id: {type: integer}, code: {type: string}, injs_id: {type: string, nullable: true}}}
+        filiere: {type: object, nullable: true, properties: {code: {type: string}, sigle: {type: string}, libelle: {type: string}}}
+        parcours: {type: object, nullable: true, properties: {code: {type: string}, intitule: {type: string}}}
+        formation: {type: object, properties: {syget_id: {type: integer}, injs_formation_id: {type: string}, intitule: {type: string}, type_formation: {type: string}, vague: {type: string, nullable: true}}}
+        niveau: {type: object, nullable: true, properties: {code: {type: string}, libelle: {type: string}}}
+        semestre: {type: object, nullable: true, properties: {periode_syget_id: {type: integer, nullable: true}, periode_libelle: {type: string}, numero: {type: integer, nullable: true}, code: {type: string}, libelle_lmd: {type: string}}}
+        ue: {type: object, nullable: true, properties: {code_technique: {type: string}, cle_source: {type: string}, intitule: {type: string}, credits_ects: {type: number, nullable: true}}}
+        ecue: {type: object, nullable: true, properties: {code_technique: {type: string}, intitule: {type: string}}}
+        module: {type: object, nullable: true, properties: {syget_id: {type: integer}, titre: {type: string}}}
+
+    Programmation:
+      type: object
+      properties:
+        date: {type: string, format: date, nullable: true}
+        heure_debut: {type: string, nullable: true, example: "08:00"}
+        heure_fin: {type: string, nullable: true, example: "10:00"}
+        duree_minutes: {type: integer}
+        type_seance: {type: string, enum: [CM, TD, TP, STAGE, EVALUATION, SEMINAIRE, AUTRE], nullable: true}
+
+    Enseignant:
+      type: object
+      properties:
+        syget_formateur_id: {type: integer, nullable: true}
+        numero_badge: {type: string}
+        injs_formateur_id: {type: string}
+        nom: {type: string, nullable: true}
+        prenom: {type: string, nullable: true}
+        email: {type: string, nullable: true}
+
+    Groupe:
+      type: object
+      properties:
+        syget_groupe_id: {type: integer}
+        injs_groupe_id: {type: string}
+        nom: {type: string}
+        type_groupe: {type: string}
+        groupe_parent_id: {type: integer, nullable: true}
+
+    Salle:
+      type: object
+      properties:
+        syget_salle_id: {type: integer, nullable: true}
+        injs_salle_id: {type: string}
+        site_nom: {type: string}
+        batiment_nom: {type: string}
+        salle_nom: {type: string}
+        type_lieu: {type: string}
+        geolocalisation: {type: object, nullable: true, properties: {latitude: {type: number}, longitude: {type: number}, rayon_tolerance_m: {type: integer}, actif: {type: boolean}}}
+
+    Attendu:
+      type: object
+      properties:
+        participant_id: {type: integer, nullable: true}
+        matricule: {type: string, nullable: true}
+        nom: {type: string, nullable: true}
+        prenom: {type: string, nullable: true}
+
+    Attendus:
+      type: object
+      properties:
+        seance_uuid: {type: string, format: uuid}
+        statut: {type: string}
+        version: {type: integer}
+        effectif: {type: integer, minimum: 0}
+        liste: {type: array, items: {$ref: "#/components/schemas/Attendu"}}
+        base: {type: string, nullable: true}
+        endpoint: {type: string, nullable: true}
+        frozen_at: {type: string, format: date-time, nullable: true}
+
+    Annulation:
+      type: object
+      properties:
+        annulee: {type: boolean}
+        motif: {type: string}
+        seance_origine_uuid: {type: string, format: uuid, nullable: true}
+
+    SeanceCanonique:
+      type: object
+      properties:
+        idempotency_key: {type: string}
+        event_type: {type: string}
+        source: {type: string, default: SYGET-INJS}
+        schema_version: {type: integer, default: 1}
+        seance_uuid: {type: string, format: uuid}
+        seance_syget_id: {type: integer, nullable: true}
+        version: {type: integer}
+        statut: {type: string, enum: [BROUILLON, PUBLIEE, MODIFIEE, DEPUBLIEE, ANNULEE, CLOTUREE]}
+        etat_pointage: {type: string, enum: [AUCUN, OUVERTE_EN_COURS, DEJA_POINTEE, CLOTUREE]}
+        contexte_academique: {$ref: "#/components/schemas/ContextAcademique"}
+        programmation: {$ref: "#/components/schemas/Programmation"}
+        enseignant: {$ref: "#/components/schemas/Enseignant"}
+        groupes: {type: array, items: {$ref: "#/components/schemas/Groupe"}}
+        est_mutualisee: {type: boolean}
+        salle: {$ref: "#/components/schemas/Salle"}
+        attendus: {$ref: "#/components/schemas/Attendus"}
+        annulation: {$ref: "#/components/schemas/Annulation"}
+
+    SyncOutboxEvent:
+      type: object
+      properties:
+        event_uuid: {type: string, format: uuid}
+        idempotency_key: {type: string}
+        registre: {type: string, format: uuid, nullable: true}
+        event_type:
+          type: string
+          enum: [SEANCE_PUBLIEE, SEANCE_MODIFIEE, SEANCE_DEPUBLIEE, SEANCE_ANNULEE, SEANCE_REPROGRAMMEE, SEANCE_CLOTUREE]
+        seance_version: {type: integer}
+        payload: {$ref: "#/components/schemas/SeanceCanonique"}
+        statut_livraison: {type: string, enum: [PENDING, DELIVERED, FAILED]}
+        tentatives: {type: integer, minimum: 0}
+        code_http_dernier: {type: integer, nullable: true}
+        derniere_erreur: {type: string}
+        consomme_par_pull: {type: boolean}
+        delivered_at: {type: string, format: date-time, nullable: true}
+        next_retry_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+
+    PropositionLivraison:
+      type: object
+      properties:
+        event_uid: {type: string, format: uuid}
+        evenement: {$ref: "#/components/schemas/SyncOutboxEvent"}
+        generation: {type: integer}
+        bail_jusqua: {type: string, format: date-time, nullable: true}
+        consommateur: {type: string}
