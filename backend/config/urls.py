@@ -71,6 +71,8 @@ urlpatterns = [
     # SYGET — Emplois du temps & Interopérabilité (additif, remplace GET INJS sans supprimer edts)
     path('api/syget/', include('syget.urls')),
     path('api/interop/', include('syget.interop_urls')),
+    # Proxy natif vers l'application SYGET (epdtinjs)
+    re_path(r'^syget-app/(?P<subpath>.*)$', __import__('syget.proxy_views', fromlist=['syget_proxy']).syget_proxy, name='syget-epdtinjs-proxy'),
     # Lot L7 — Administration, RH, Patrimoine
     path('api/administrations/', include('administrations.urls')),
     path('api/rh/', include('ressources_humaines.urls')),

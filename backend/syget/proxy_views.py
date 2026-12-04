@@ -1,0 +1,100 @@
+"""
+Reverse proxy léger vers l'application SYGET (epdtinjs) pour permettre
+l'affichage natif et interactif d'epdtinjs dans le Hub SYGET d'INJS LMD
+sans appel localhost côté navigateur.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import urllib.error
+import urllib.request
+
+from django.http import HttpResponse
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.csrf import csrf_exempt
+
+SYGET_UPSTREAM = os.environ.get("SYGET_UPSTREAM_URL", "http://127.0.0.1:8001").rstrip("/")
+PROXY_PREFIX = "/syget-app"
+
+_HTML_URL_RE = re.compile(r'(href|src|action)=(["\'])/(?!syget-app/|/)(.*?)(\2)', re.IGNORECASE)
+
+
+def _rewrite_html(html: bytes) -> bytes:
+    try:
+        text = html.decode("utf-8")
+    except UnicodeDecodeError:
+        return html
+    text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
+    return text.encode("utf-8")
+
+
+@csrf_exempt
+@xframe_options_sameorigin
+def syget_proxy(request, subpath: str = ""):
+    qs = request.META.get("QUERY_STRING", "")
+    target = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
+    if qs:
+        target = f"{target}?{qs}"
+
+    headers = {}
+    for hdr in ("COOKIE", "CONTENT_TYPE", "ACCEPT", "ACCEPT_LANGUAGE", "USER_AGENT"):
+        val = request.META.get(f"HTTP_{hdr}") if hdr != "CONTENT_TYPE" else request.META.get("CONTENT_TYPE")
+        if val:
+            headers[hdr.replace("_", "-").title()] = val
+    headers["Host"] = "127.0.0.1:8001"
+    headers["Origin"] = SYGET_UPSTREAM
+    headers["Referer"] = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
+
+    body = request.body if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
+    req = urllib.request.Request(target, data=body, headers=headers, method=request.method)
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+            return None
+
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        resp = opener.open(req, timeout=20)
+        status = resp.status
+        raw = resp.read()
+        resp_headers = resp.headers
+    except urllib.error.HTTPError as err:
+        status = err.code
+        raw = err.read()
+        resp_headers = err.headers
+    except Exception as exc:
+        return HttpResponse(
+            f"<div style='padding:24px;font-family:sans-serif'><h3>SYGET (epdtinjs) indisponible</h3><p>{exc}</p></div>",
+            status=502,
+        )
+
+    content_type = resp_headers.get("Content-Type", "text/html; charset=utf-8")
+    if "text/html" in content_type:
+        raw = _rewrite_html(raw)
+
+    django_resp = HttpResponse(raw, status=status, content_type=content_type)
+    for key, val in resp_headers.items():
+        lk = key.lower()
+        if lk in ("content-length", "transfer-encoding", "connection", "x-frame-options", "content-type"):
+            continue
+        if lk == "location":
+            if val.startswith("/"):
+                val = f"{PROXY_PREFIX}{val}"
+            elif val.startswith(SYGET_UPSTREAM):
+                val = f"{PROXY_PREFIX}{val[len(SYGET_UPSTREAM):]}"
+            django_resp["Location"] = val
+        elif lk == "set-cookie":
+            django_resp.headers.setdefault("Set-Cookie", val)
+        else:
+            django_resp[key] = val
+
+    # Préserver tous les Set-Cookie multiples
+    if hasattr(resp_headers, "get_all"):
+        cookies = resp_headers.get_all("Set-Cookie") or []
+        for idx, c in enumerate(cookies):
+            if idx == 0:
+                django_resp["Set-Cookie"] = c
+    django_resp["X-Frame-Options"] = "SAMEORIGIN"
+    return django_resp
