@@ -568,7 +568,7 @@ def scan_public(request):
         timestamp_entree=now,
         statut=Pointage.Statut.EN_COURS,
         statut_assiduite=Pointage.StatutAssiduite.PRESENT,
-        mode=Pointage.Mode.AUTO,
+        mode=Pointage.Mode.QR_AUTOMATIQUE,
         device_id=(request.data.get('device_id') or 'MOBILE-QR')[:100],
     )
     nom_affiche = f'{participant.prenom} {participant.nom}' if participant else f'{formateur.prenom} {formateur.nom}'
