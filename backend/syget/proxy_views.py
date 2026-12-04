@@ -32,8 +32,9 @@ _EMBED_HIDE_NAV_CSS = (
     ".btn-primary:hover, .btn-sky:hover, .btn-accent:hover, .btn-info:hover, .btn-dark:hover { background-color: #1852B5 !important; border-color: #1852B5 !important; color: #ffffff !important; }"
     ".btn-outline-primary, .btn-outline-info { color: #1267D6 !important; border-color: #1267D6 !important; }"
     ".btn-outline-primary:hover, .btn-outline-primary:hover *, .btn-outline-info:hover, .btn-outline-info:hover * { background-color: #1267D6 !important; border-color: #1267D6 !important; color: #ffffff !important; }"
-    ".bg-primary, .badge.bg-primary { background-color: #1267D6 !important; }"
-    ".text-primary { color: #1267D6 !important; }"
+    ".bg-primary:not(.bg-opacity-10):not(.bg-opacity-25), .badge.bg-primary:not(.bg-opacity-10):not(.bg-opacity-25) { background-color: #1267D6 !important; color: #ffffff !important; }"
+    ".bg-primary.bg-opacity-10, .bg-primary-subtle { background-color: rgba(18, 103, 214, 0.12) !important; color: #1267D6 !important; }"
+    ".text-primary:not(.btn):not(.bg-primary) { color: #1267D6 !important; }"
     "</style></head>"
 )
 
