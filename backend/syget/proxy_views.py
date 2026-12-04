@@ -56,6 +56,8 @@ _EMBED_HIDE_NAV_CSS = (
     ".text-primary:not(.btn):not(.bg-primary) { color: #1267D6 !important; }"
     ".table-responsive, .card .list-group { max-height: 360px !important; overflow-y: auto !important; }"
     ".table-responsive thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; }"
+    ".card:has(.dropdown-menu.show) { position: relative !important; z-index: 1050 !important; overflow: visible !important; }"
+    ".card .dropdown-menu.show { z-index: 1060 !important; }"
     "</style></head>"
 )
 
