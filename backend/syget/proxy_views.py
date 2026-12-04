@@ -11,6 +11,9 @@ import re
 import urllib.error
 import urllib.request
 
+from http.cookies import SimpleCookie
+from urllib.parse import parse_qs
+
 from django.http import HttpResponse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.csrf import csrf_exempt
@@ -68,6 +71,23 @@ def syget_proxy(request, subpath: str = ""):
     headers["Referer"] = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
 
     body = request.body if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
+    # Si le navigateur bloque le cookie csrftoken dans l'iframe, synchroniser depuis csrfmiddlewaretoken
+    if request.method == "POST" and body:
+        cookie_hdr = headers.get("Cookie", "")
+        if "csrftoken=" not in cookie_hdr:
+            csrf_val = ""
+            ct = headers.get("Content-Type", "")
+            if "application/x-www-form-urlencoded" in ct:
+                parsed = parse_qs(body.decode("utf-8", errors="ignore"))
+                csrf_val = (parsed.get("csrfmiddlewaretoken") or [""])[0]
+            elif "multipart/form-data" in ct:
+                m = re.search(rb'name="csrfmiddlewaretoken"\r\n\r\n([^\r\n]+)', body)
+                if m:
+                    csrf_val = m.group(1).decode("utf-8", errors="ignore")
+            if csrf_val:
+                headers["Cookie"] = f"{cookie_hdr}; csrftoken={csrf_val}".lstrip("; ")
+                headers["X-CSRFToken"] = csrf_val
+
     req = urllib.request.Request(target, data=body, headers=headers, method=request.method)
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -106,15 +126,24 @@ def syget_proxy(request, subpath: str = ""):
                 val = f"{PROXY_PREFIX}{val[len(SYGET_UPSTREAM):]}"
             django_resp["Location"] = val
         elif lk == "set-cookie":
-            django_resp.headers.setdefault("Set-Cookie", val)
+            continue
         else:
             django_resp[key] = val
 
-    # Préserver tous les Set-Cookie multiples
+    # Préserver TOUS les cookies (sessionid + csrftoken) avec compatibilité iframe HTTPS
+    is_https = request.is_secure() or request.META.get("HTTP_X_FORWARDED_PROTO") == "https"
     if hasattr(resp_headers, "get_all"):
-        cookies = resp_headers.get_all("Set-Cookie") or []
-        for idx, c in enumerate(cookies):
-            if idx == 0:
-                django_resp["Set-Cookie"] = c
+        for raw_cookie in resp_headers.get_all("Set-Cookie") or []:
+            sc = SimpleCookie()
+            sc.load(raw_cookie)
+            for cname, morsel in sc.items():
+                django_resp.set_cookie(
+                    cname,
+                    morsel.value,
+                    path="/",
+                    httponly=bool(morsel["httponly"]),
+                    secure=is_https,
+                    samesite="None" if is_https else "Lax",
+                )
     django_resp["X-Frame-Options"] = "SAMEORIGIN"
     return django_resp
