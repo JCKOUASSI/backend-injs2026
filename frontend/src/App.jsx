@@ -131,6 +131,7 @@ const EdtPresences = lazy(() => import('./pages/EdtPresences'))
 const SeancesRegistre = lazy(() => import('./pages/presences/SeancesRegistre'))
 const PresencesHub = lazy(() => import('./pages/presences/PresencesHub'))
 const PosteBadgeage = lazy(() => import('./pages/presences/PosteBadgeage'))
+const ScanEdtMobile = lazy(() => import('./pages/presences/ScanEdtMobile'))
 const PresencesRegistre = lazy(() => import('./pages/presences/PresencesRegistre'))
 const PresencesAudit = lazy(() => import('./pages/presences/PresencesAudit'))
 const PresencesGeofence = lazy(() => import('./pages/presences/PresencesGeofence'))
@@ -1102,6 +1103,7 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
+          <Route path="/presences/scan-edt" element={<ScanEdtMobile />} />
           <Route path="/presences/poste" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
               <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>Présences QR</li><li className="separator">/</li><li>Poste de badgeage</li></>}>

@@ -88,4 +88,6 @@ urlpatterns = [
 
     # Vérification statut badgeage avant confirmation (public)
     path('scan/check-status/', views.check_badge_status, name='check-badge-status'),
+    # Badgeage QR mobile public (Android/iOS) sur séance EDT / SYGET
+    path('presences/seances-edt/scan-public/', seances_edt_api.scan_public, name='presences-edt-scan-public'),
 ]

@@ -486,3 +486,94 @@ def autoclore_seance(request, pk):
         return Response(err, status=400)
     resultat = service.auto_clore(request, affectation, date)
     return Response(resultat)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([])
+def scan_public(request):
+    """Pointage mobile QR public (Android/iOS) par jeton QR + matricule étudiant ou badge enseignant."""
+    from django.utils import timezone
+    from formations.models import QRToken, Participant, Formateur
+    from presences.models import Pointage
+
+    token_raw = (request.GET.get('token') or request.data.get('token') or '').strip()
+    if not token_raw:
+        return Response({'detail': 'Jeton QR manquant.'}, status=400)
+    try:
+        token_uuid = UUID(token_raw)
+    except ValueError:
+        return Response({'detail': 'Jeton QR invalide.'}, status=400)
+
+    qr = QRToken.objects.select_related('seance_edt', 'seance_edt__groupe', 'seance_edt__formation').filter(
+        token=token_uuid, actif=True, seance_edt__isnull=False
+    ).first()
+    if not qr:
+        return Response({'detail': 'QR Code introuvable ou expiré.'}, status=404)
+
+    aff = qr.seance_edt
+    seance_info = {
+        'id': aff.id,
+        'intitule': aff.intitule or 'Séance INJS',
+        'date': aff.date_seance.isoformat() if aff.date_seance else timezone.localdate().isoformat(),
+        'horaire': (
+            f"{aff.minute_debut // 60:02d}H{aff.minute_debut % 60:02d} - {aff.minute_fin // 60:02d}H{aff.minute_fin % 60:02d}"
+            if aff.minute_debut is not None and aff.minute_fin is not None else ''
+        ),
+        'salle': aff.salle_nom or 'INJS Marcory',
+        'groupe': getattr(aff.groupe, 'nom', '') if aff.groupe_id else '',
+        'enseignant': aff.enseignant_nom or '',
+    }
+
+    if request.method == 'GET':
+        return Response({'valide': True, 'seance': seance_info})
+
+    matricule = (request.data.get('matricule') or '').strip().upper()
+    if not matricule:
+        return Response({'detail': 'Veuillez saisir votre matricule étudiant (ex. INJS26-0001) ou numéro enseignant (ex. F001).'}, status=400)
+
+    participant = Participant.objects.filter(matricule__iexact=matricule).first()
+    formateur = None if participant else Formateur.objects.filter(numerobadge__iexact=matricule).first()
+    if not participant and not formateur:
+        return Response({'detail': f'Aucun étudiant ni enseignant trouvé pour « {matricule} ».'}, status=404)
+
+    now = timezone.now()
+    date_j = aff.date_seance or timezone.localdate()
+    lookup = {'seance_edt': aff, 'date_journee': date_j}
+    if participant:
+        lookup['participant'] = participant
+    else:
+        lookup['formateur'] = formateur
+
+    existing = Pointage.objects.filter(**lookup).first()
+    if existing:
+        if not existing.timestamp_sortie:
+            existing.timestamp_sortie = now
+            existing.statut = Pointage.Statut.TERMINE
+            existing.save(update_fields=['timestamp_sortie', 'statut'])
+            nom_affiche = f'{participant.prenom} {participant.nom}' if participant else f'{formateur.prenom} {formateur.nom}'
+            return Response({
+                'action': 'SORTIE',
+                'message': f'Sortie enregistrée pour {nom_affiche} ({matricule}).',
+                'seance': seance_info,
+            }, status=200)
+        nom_affiche = f'{participant.prenom} {participant.nom}' if participant else f'{formateur.prenom} {formateur.nom}'
+        return Response({
+            'action': 'DEJA_BADGE',
+            'message': f'Présence déjà complète (entrée + sortie) pour {nom_affiche} ({matricule}).',
+            'seance': seance_info,
+        }, status=200)
+
+    Pointage.objects.create(
+        **lookup,
+        timestamp_entree=now,
+        statut=Pointage.Statut.EN_COURS,
+        statut_assiduite=Pointage.StatutAssiduite.PRESENT,
+        mode=Pointage.Mode.AUTO,
+        device_id=(request.data.get('device_id') or 'MOBILE-QR')[:100],
+    )
+    nom_affiche = f'{participant.prenom} {participant.nom}' if participant else f'{formateur.prenom} {formateur.nom}'
+    return Response({
+        'action': 'ENTREE',
+        'message': f'Présence validée (entrée) pour {nom_affiche} ({matricule}) !',
+        'seance': seance_info,
+    }, status=201)
