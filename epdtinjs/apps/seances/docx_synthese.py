@@ -65,7 +65,7 @@ _ENTETES_COL = [
     "PÉRIODE",
     "HORAIRE DU COURS",
     "VOLUME HORAIRE\nRESTANT APRÈS\nLE COURS",
-    "FORMATEURS",
+            "ENSEIGNANTS",
 ]
 
 
