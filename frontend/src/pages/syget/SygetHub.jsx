@@ -5,7 +5,7 @@ const TAB_TO_EPDT_PATH = {
   accueil: '/syget-app/accueil/',
   formations: '/syget-app/formations/',
   auditeurs: '/syget-app/auditeurs/',
-  formateurs: '/syget-app/referentiels/formateurs/',
+  formateurs: '/syget-app/formations/formateurs/',
   parametrage: '/syget-app/parametrage/',
   simulation: '/syget-app/simulation/',
   administration: '/syget-app/admin/',
