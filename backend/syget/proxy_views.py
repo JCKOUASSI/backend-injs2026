@@ -6,6 +6,7 @@ sans appel localhost côté navigateur.
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import urllib.error
@@ -17,6 +18,21 @@ from urllib.parse import parse_qs
 from django.http import HttpResponse
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.csrf import csrf_exempt
+
+_PDF_CACHE: dict[str, tuple[str, bytes]] = {}
+_PDF_CACHE_ORDER: list[str] = []
+
+
+def _render_pdf_page_png(pdf_bytes: bytes, page_num: int) -> tuple[bytes, int]:
+    import pypdfium2 as pdfium
+
+    doc = pdfium.PdfDocument(pdf_bytes)
+    total = len(doc)
+    idx = max(0, min(page_num - 1, max(0, total - 1)))
+    bitmap = doc[idx].render(scale=1.6)
+    buf = io.BytesIO()
+    bitmap.to_pil().save(buf, format="PNG")
+    return buf.getvalue(), total
 
 SYGET_UPSTREAM = os.environ.get("SYGET_UPSTREAM_URL", "http://127.0.0.1:8001").rstrip("/")
 PROXY_PREFIX = "/syget-app"
@@ -47,7 +63,7 @@ _EMBED_HIDE_NAV_CSS = (
 _EMBED_EXPORT_SCRIPT = (
     "<script>"
     "(function(){"
-    "function showExportModal(fname, blob, url){"
+    "function showExportModal(fname, blob, url, origHref){"
     "var old=document.getElementById('syget-export-modal');if(old)old.remove();"
     "var isPdf=(blob.type==='application/pdf'||/\\.pdf$/i.test(fname));"
     "var sizeKb=Math.max(1,Math.round(blob.size/1024));"
@@ -66,10 +82,32 @@ _EMBED_EXPORT_SCRIPT = (
     "closeBtn.style.cssText='background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.35);padding:6px 12px;border-radius:8px;font-weight:600;font-size:13px;cursor:pointer;';"
     "closeBtn.onclick=function(){wrap.remove();};"
     "actions.appendChild(dlBtn);actions.appendChild(closeBtn);hdr.appendChild(actions);card.appendChild(hdr);"
-    "var body=document.createElement('div');body.style.cssText='flex:1;overflow:auto;background:#f8fafc;';"
+    "var body=document.createElement('div');body.style.cssText='flex:1;overflow:auto;background:#e2e8f0;padding:16px;text-align:center;';"
     "if(isPdf){"
-    "var ifr=document.createElement('iframe');ifr.src=url;ifr.style.cssText='width:100%;height:76vh;border:0;display:block;';"
-    "body.appendChild(ifr);"
+    "var curPage=1,totalPages=1;"
+    "var nav=document.createElement('div');nav.style.cssText='display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:12px;';"
+    "var prevBtn=document.createElement('button');prevBtn.type='button';prevBtn.textContent='◀ Précédent';"
+    "prevBtn.style.cssText='background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;';"
+    "var pageInfo=document.createElement('span');pageInfo.style.cssText='font-size:13px;font-weight:700;color:#0f172a;';pageInfo.textContent='Chargement…';"
+    "var nextBtn=document.createElement('button');nextBtn.type='button';nextBtn.textContent='Suivant ▶';"
+    "nextBtn.style.cssText='background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;';"
+    "nav.appendChild(prevBtn);nav.appendChild(pageInfo);nav.appendChild(nextBtn);body.appendChild(nav);"
+    "var img=document.createElement('img');img.style.cssText='max-width:100%;height:auto;background:#fff;border-radius:8px;box-shadow:0 8px 28px rgba(15,23,42,.18);display:inline-block;';"
+    "body.appendChild(img);"
+    "function loadPage(p){"
+    "pageInfo.textContent='Chargement page '+p+'…';"
+    "var sep=origHref.indexOf('?')===-1?'?':'&';"
+    "fetch(origHref+sep+'render_page='+p,{credentials:'same-origin'}).then(function(r){"
+    "totalPages=parseInt(r.headers.get('X-PDF-Total-Pages')||'1',10)||1;"
+    "curPage=Math.max(1,Math.min(p,totalPages));"
+    "pageInfo.textContent='Page '+curPage+' / '+totalPages;"
+    "prevBtn.disabled=(curPage<=1);nextBtn.disabled=(curPage>=totalPages);"
+    "return r.blob();"
+    "}).then(function(pb){img.src=URL.createObjectURL(pb);});"
+    "}"
+    "prevBtn.onclick=function(){if(curPage>1)loadPage(curPage-1);};"
+    "nextBtn.onclick=function(){if(curPage<totalPages)loadPage(curPage+1);};"
+    "loadPage(1);"
     "}else{"
     "body.innerHTML='<div style=\"padding:32px;text-align:center;\"><div style=\"font-size:16px;font-weight:700;color:#0f172a;margin-bottom:8px;\">Fichier prêt : '+fname+'</div><div style=\"color:#475569;font-size:13px;margin-bottom:18px;\">Taille : '+sizeStr+' — Cliquez sur <strong>Télécharger</strong> en haut à droite pour enregistrer le fichier.</div></div>';"
     "}"
@@ -99,7 +137,7 @@ _EMBED_EXPORT_SCRIPT = (
     "}).then(function(res){"
     "var url=URL.createObjectURL(res.b);"
     "toast.style.display='none';"
-    "showExportModal(res.fname,res.b,url);"
+    "showExportModal(res.fname,res.b,url,href);"
     "var dl=document.createElement('a');dl.href=url;dl.download=res.fname;document.body.appendChild(dl);dl.click();dl.remove();"
     "}).catch(function(err){"
     "toast.style.background='#b91c1c';toast.textContent='Erreur export : '+err.message;"
@@ -127,7 +165,22 @@ def _rewrite_html(html: bytes) -> bytes:
 @csrf_exempt
 @xframe_options_sameorigin
 def syget_proxy(request, subpath: str = ""):
-    qs = request.META.get("QUERY_STRING", "")
+    render_page_str = request.GET.get("render_page")
+    qs_raw = request.META.get("QUERY_STRING", "")
+    cache_key = f"{subpath.lstrip('/')}?{re.sub(r'(^|&)render_page=[^&]*', '', qs_raw).strip('&')}"
+    if render_page_str and cache_key in _PDF_CACHE:
+        try:
+            page_num = max(1, int(render_page_str))
+            _, pdf_bytes = _PDF_CACHE[cache_key]
+            png_bytes, total = _render_pdf_page_png(pdf_bytes, page_num)
+            resp_png = HttpResponse(png_bytes, content_type="image/png")
+            resp_png["X-PDF-Total-Pages"] = str(total)
+            resp_png["X-Frame-Options"] = "SAMEORIGIN"
+            return resp_png
+        except Exception:
+            pass
+
+    qs = re.sub(r"(^|&)render_page=[^&]*", "", qs_raw).strip("&")
     target = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
     if qs:
         target = f"{target}?{qs}"
@@ -182,6 +235,19 @@ def syget_proxy(request, subpath: str = ""):
         )
 
     content_type = resp_headers.get("Content-Type", "text/html; charset=utf-8")
+    if "application/pdf" in content_type and status == 200 and raw:
+        _PDF_CACHE[cache_key] = (resp_headers.get("Content-Disposition", ""), raw)
+        if cache_key not in _PDF_CACHE_ORDER:
+            _PDF_CACHE_ORDER.append(cache_key)
+        while len(_PDF_CACHE_ORDER) > 5:
+            _PDF_CACHE.pop(_PDF_CACHE_ORDER.pop(0), None)
+        if render_page_str:
+            page_num = max(1, int(render_page_str))
+            png_bytes, total = _render_pdf_page_png(raw, page_num)
+            resp_png = HttpResponse(png_bytes, content_type="image/png")
+            resp_png["X-PDF-Total-Pages"] = str(total)
+            resp_png["X-Frame-Options"] = "SAMEORIGIN"
+            return resp_png
     if "text/html" in content_type:
         raw = _rewrite_html(raw)
 
