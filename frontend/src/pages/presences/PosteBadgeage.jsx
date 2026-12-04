@@ -90,7 +90,8 @@ export default function PosteBadgeage() {
 
   useEffect(() => {
     if (jeton && canvasRef.current) {
-      QRCode.toCanvas(canvasRef.current, jeton, { width: 230, margin: 1 }, () => {})
+      const qrUrl = `${window.location.origin}/presences/scan-edt?token=${encodeURIComponent(jeton)}`
+      QRCode.toCanvas(canvasRef.current, qrUrl, { width: 230, margin: 1 }, () => {})
     }
   }, [jeton])
 
