@@ -1391,5 +1391,45 @@
       });
     });
   })();
+
+  /* Conserver la position exacte sur la zone modifiée après enregistrement */
+  (function () {
+    const STORAGE_KEY = "syget_parametrage_scroll_y";
+
+    function saveScrollPosition() {
+      try {
+        sessionStorage.setItem(STORAGE_KEY, String(window.scrollY || window.pageYOffset || 0));
+      } catch (e) {}
+    }
+
+    document.addEventListener("submit", saveScrollPosition, true);
+    document.querySelectorAll("select[onchange]").forEach((sel) => {
+      sel.addEventListener("change", saveScrollPosition, true);
+    });
+    document.querySelectorAll("a.btn, button[type='submit']").forEach((el) => {
+      el.addEventListener("click", saveScrollPosition, true);
+    });
+
+    function restoreScrollPosition() {
+      try {
+        const saved = sessionStorage.getItem(STORAGE_KEY);
+        if (saved !== null) {
+          const y = parseInt(saved, 10);
+          sessionStorage.removeItem(STORAGE_KEY);
+          if (!Number.isNaN(y) && y > 0) {
+            window.scrollTo({ top: y, left: 0, behavior: "instant" });
+            requestAnimationFrame(() => window.scrollTo({ top: y, left: 0, behavior: "instant" }));
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", restoreScrollPosition);
+    } else {
+      restoreScrollPosition();
+    }
+    window.addEventListener("load", restoreScrollPosition);
+  })();
 </script>
 {% endblock %}
