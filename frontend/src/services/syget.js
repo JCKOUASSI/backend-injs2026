@@ -32,6 +32,11 @@ export const sygetApi = {
   getOutboxEvents: (nonConsommes = true) =>
     api.get(`/interop/evenements/?non_consommes=${nonConsommes ? 'true' : 'false'}`),
   acquitterEvent: (eventUuid) => api.post(`/interop/evenements/${eventUuid}/acquitter/`),
+
+  // Référentiels INJS LMD en lecture (auditeurs, formateurs, salles)
+  getAuditeursInjs: () => api.get('/formations/participants/?page_size=50').catch(() => ({ data: [] })),
+  getFormateursInjs: () => api.get('/formateurs/list/').catch(() => ({ data: [] })),
+  getSallesInjs: () => api.get('/formations/referentiels/salles/').catch(() => ({ data: [] })),
 }
 
 export default sygetApi

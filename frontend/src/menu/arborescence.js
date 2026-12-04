@@ -316,9 +316,9 @@ export const ARBORESCENCE = [
     droit: { legacy: [['web', 'operationnel']] },
     enfants: [
       {
-        id: 'syget.tableau_bord',
-        libelle: 'Tableau de bord',
-        description: 'Pilotage SYGET et indicateurs EDT',
+        id: 'syget.accueil',
+        libelle: 'Accueil',
+        description: 'Tableau de bord SYGET, indicateurs et accès rapides',
         icone: 'bi-speedometer2',
         chemin: '/syget',
         droit: {
@@ -328,8 +328,8 @@ export const ARBORESCENCE = [
       },
       {
         id: 'syget.formations',
-        libelle: 'Formations & Modules',
-        description: 'Référentiels formations et modules synchronisés',
+        libelle: 'Formations',
+        description: 'Formations, groupes, planning des séances et chevauchements',
         icone: 'bi-journal-bookmark',
         chemin: '/syget?tab=formations',
         droit: {
@@ -338,31 +338,42 @@ export const ARBORESCENCE = [
         },
       },
       {
-        id: 'syget.groupes',
-        libelle: 'Groupes',
-        description: 'Gestion des groupes pédagogiques SYGET',
+        id: 'syget.auditeurs',
+        libelle: 'Auditeurs',
+        description: 'Répertoire des auditeurs inscrits et affectations groupes',
         icone: 'bi-people',
-        chemin: '/syget?tab=groupes',
+        chemin: '/syget?tab=auditeurs',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
         },
       },
       {
-        id: 'syget.seances',
-        libelle: 'Séances & Publication',
-        description: 'Planification et publication canonique des séances',
-        icone: 'bi-calendar3',
-        chemin: '/syget?tab=seances',
+        id: 'syget.formateurs',
+        libelle: 'Formateurs',
+        description: 'Référentiel formateurs, spécialités et affectations',
+        icone: 'bi-person-badge',
+        chemin: '/syget?tab=formateurs',
         droit: {
-          curp: ['edt.creneau.consulter', 'edt.emploi_du_temps.generer'],
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
+        id: 'syget.parametrage',
+        libelle: 'Paramétrage',
+        description: 'Paramètres planning, sites/bâtiments/salles, grades, vagues et modules',
+        icone: 'bi-sliders',
+        chemin: '/syget?tab=parametrage',
+        droit: {
+          curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
         },
       },
       {
         id: 'syget.simulation',
-        libelle: 'Simulation & Génération',
-        description: 'Génération automatique sans conflit et audit des conflits',
+        libelle: 'Simulation',
+        description: 'Simulateur de dimensionnement, capacité et faisabilité',
         icone: 'bi-bezier2',
         chemin: '/syget?tab=simulation',
         droit: {
@@ -371,22 +382,11 @@ export const ARBORESCENCE = [
         },
       },
       {
-        id: 'syget.interop',
-        libelle: 'Interop & Présences QR',
-        description: 'Registre canonique, outbox et retours de pointage',
-        icone: 'bi-qr-code',
-        chemin: '/syget?tab=interop',
-        droit: {
-          curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        id: 'syget.archives_get_injs',
-        libelle: 'Archives GET INJS',
-        description: 'Consultation historique en lecture seule',
-        icone: 'bi-archive',
-        chemin: '/edt',
+        id: 'syget.administration',
+        libelle: 'Administration',
+        description: 'Administration SYGET, rôles RBAC, interop et Outbox Présences QR',
+        icone: 'bi-shield-lock',
+        chemin: '/syget?tab=administration',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
