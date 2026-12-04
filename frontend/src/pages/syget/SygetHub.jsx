@@ -13,16 +13,17 @@ const TAB_TO_EPDT_PATH = {
   administration: '/syget-app/admin/',
 }
 
-export default function SygetHub() {
+export default function SygetHub({ ongletInitial = 'accueil' }) {
   const location = useLocation()
   const [searchParams] = useSearchParams()
 
   const activeTab = useMemo(() => {
+    if (ongletInitial && TAB_TO_EPDT_PATH[ongletInitial]) return ongletInitial
     const seg = location.pathname.replace(/^\/syget\/?/, '').split('/')[0]
     if (seg && TAB_TO_EPDT_PATH[seg]) return seg
     const qTab = searchParams.get('tab') || 'accueil'
     return TAB_TO_EPDT_PATH[qTab] ? qTab : 'accueil'
-  }, [location.pathname, searchParams])
+  }, [ongletInitial, location.pathname, searchParams])
 
   const iframeSrc = TAB_TO_EPDT_PATH[activeTab]
 

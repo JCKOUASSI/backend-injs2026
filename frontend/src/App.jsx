@@ -1025,10 +1025,52 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
-          <Route path="/syget/*" element={
+          <Route path="/syget" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>SYGET — Emplois du temps</li></>}>
-                <SygetHub />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>SYGET</li><li className="separator">/</li><li>Accueil</li></>}>
+                <SygetHub ongletInitial="accueil" />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/syget/formations" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Formations</li></>}>
+                <SygetHub ongletInitial="formations" />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/syget/etudiants" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Étudiants</li></>}>
+                <SygetHub ongletInitial="etudiants" />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/syget/enseignants" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Enseignants</li></>}>
+                <SygetHub ongletInitial="enseignants" />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/syget/parametrage" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Paramétrage</li></>}>
+                <SygetHub ongletInitial="parametrage" />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/syget/simulation" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Simulation</li></>}>
+                <SygetHub ongletInitial="simulation" />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/syget/administration" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Administration</li></>}>
+                <SygetHub ongletInitial="administration" />
               </Layout>
             </ProtectedRoute>
           } />
