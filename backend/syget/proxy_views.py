@@ -44,21 +44,56 @@ _EMBED_HIDE_NAV_CSS = (
 )
 
 
+_EMBED_EXPORT_SCRIPT = (
+    "<script>"
+    "(function(){"
+    "document.addEventListener('click',function(e){"
+    "var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;"
+    "if(!a)return;"
+    "var href=a.getAttribute('href')||'';"
+    "if(!/export/i.test(href))return;"
+    "e.preventDefault();"
+    "var toast=document.getElementById('syget-export-toast');"
+    "if(!toast){"
+    "toast=document.createElement('div');toast.id='syget-export-toast';"
+    "toast.style.cssText='position:fixed;bottom:20px;right:20px;z-index:99999;background:#1267D6;color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(15,23,42,.25);';"
+    "document.body.appendChild(toast);"
+    "}"
+    "toast.style.background='#1267D6';"
+    "toast.textContent='Génération de l\\'export en cours… veuillez patienter';"
+    "toast.style.display='block';"
+    "fetch(href,{credentials:'same-origin'}).then(function(r){"
+    "if(!r.ok)throw new Error('HTTP '+r.status);"
+    "var cd=r.headers.get('Content-Disposition')||'';"
+    "var m=cd.match(/filename\\*?=(?:UTF-8''|\"?)([^\";\\n]+)/i);"
+    "var fname=m?decodeURIComponent(m[1].replace(/\"/g,'')):'export_syget';"
+    "return r.blob().then(function(b){return{b:b,fname:fname};});"
+    "}).then(function(res){"
+    "var url=URL.createObjectURL(res.b);"
+    "var dl=document.createElement('a');dl.href=url;dl.download=res.fname;document.body.appendChild(dl);dl.click();"
+    "setTimeout(function(){URL.revokeObjectURL(url);dl.remove();},3000);"
+    "toast.style.background='#15803d';toast.textContent='Export téléchargé : '+res.fname;"
+    "setTimeout(function(){toast.style.display='none';},4000);"
+    "}).catch(function(err){"
+    "toast.style.background='#b91c1c';toast.textContent='Erreur export : '+err.message;"
+    "setTimeout(function(){toast.style.display='none';},6000);"
+    "});"
+    "},true);"
+    "})();"
+    "</script>"
+)
+
+
 def _rewrite_html(html: bytes) -> bytes:
     try:
         text = html.decode("utf-8")
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
-    # Autoriser le téléchargement des exports (PDF/ZIP/Excel/DOCX) depuis l'iframe
-    text = re.sub(
-        r'(<a\b(?![^>]*\btarget=)[^>]*\bhref=["\'][^"\']*export[^"\']*["\'][^>]*)(>)',
-        r'\1 target="_blank" rel="noopener"\2',
-        text,
-        flags=re.IGNORECASE,
-    )
     if "</head>" in text:
         text = text.replace("</head>", _EMBED_HIDE_NAV_CSS, 1)
+    if "</body>" in text:
+        text = text.replace("</body>", _EMBED_EXPORT_SCRIPT + "</body>", 1)
     return text.encode("utf-8")
 
 
