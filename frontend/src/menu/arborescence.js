@@ -331,7 +331,7 @@ export const ARBORESCENCE = [
         libelle: 'Formations',
         description: 'Formations, groupes, planning des séances et chevauchements',
         icone: 'bi-journal-bookmark',
-        chemin: '/syget?tab=formations',
+        chemin: '/syget/formations',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
@@ -342,7 +342,7 @@ export const ARBORESCENCE = [
         libelle: 'Étudiants',
         description: 'Répertoire des étudiants inscrits et affectations groupes',
         icone: 'bi-people',
-        chemin: '/syget?tab=auditeurs',
+        chemin: '/syget/etudiants',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
@@ -353,7 +353,7 @@ export const ARBORESCENCE = [
         libelle: 'Enseignants',
         description: 'Référentiel enseignants, spécialités et affectations',
         icone: 'bi-person-badge',
-        chemin: '/syget?tab=formateurs',
+        chemin: '/syget/enseignants',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
@@ -364,7 +364,7 @@ export const ARBORESCENCE = [
         libelle: 'Paramétrage',
         description: 'Paramètres planning, sites/bâtiments/salles, grades, vagues et modules',
         icone: 'bi-sliders',
-        chemin: '/syget?tab=parametrage',
+        chemin: '/syget/parametrage',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
@@ -375,7 +375,7 @@ export const ARBORESCENCE = [
         libelle: 'Simulation',
         description: 'Simulateur de dimensionnement, capacité et faisabilité',
         icone: 'bi-bezier2',
-        chemin: '/syget?tab=simulation',
+        chemin: '/syget/simulation',
         droit: {
           curp: ['edt.emploi_du_temps.generer'],
           legacy: [['web', 'operationnel']],
@@ -386,7 +386,7 @@ export const ARBORESCENCE = [
         libelle: 'Administration',
         description: 'Administration SYGET, rôles RBAC, interop et Outbox Présences QR',
         icone: 'bi-shield-lock',
-        chemin: '/syget?tab=administration',
+        chemin: '/syget/administration',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],

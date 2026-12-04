@@ -1025,7 +1025,7 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
-          <Route path="/syget" element={
+          <Route path="/syget/*" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
               <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>SYGET — Emplois du temps</li></>}>
                 <SygetHub />

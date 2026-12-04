@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 
 const TAB_TO_EPDT_PATH = {
   accueil: '/syget-app/accueil/',
   formations: '/syget-app/formations/',
+  etudiants: '/syget-app/auditeurs/',
   auditeurs: '/syget-app/auditeurs/',
+  enseignants: '/syget-app/formations/formateurs/',
   formateurs: '/syget-app/formations/formateurs/',
   parametrage: '/syget-app/parametrage/',
   simulation: '/syget-app/simulation/',
@@ -12,11 +14,17 @@ const TAB_TO_EPDT_PATH = {
 }
 
 export default function SygetHub() {
+  const location = useLocation()
   const [searchParams] = useSearchParams()
-  const rawTab = searchParams.get('tab') || 'accueil'
-  const activeTab = TAB_TO_EPDT_PATH[rawTab] ? rawTab : 'accueil'
 
-  const iframeSrc = useMemo(() => TAB_TO_EPDT_PATH[activeTab], [activeTab])
+  const activeTab = useMemo(() => {
+    const seg = location.pathname.replace(/^\/syget\/?/, '').split('/')[0]
+    if (seg && TAB_TO_EPDT_PATH[seg]) return seg
+    const qTab = searchParams.get('tab') || 'accueil'
+    return TAB_TO_EPDT_PATH[qTab] ? qTab : 'accueil'
+  }, [location.pathname, searchParams])
+
+  const iframeSrc = TAB_TO_EPDT_PATH[activeTab]
 
   return (
     <div style={{ width: '100%', height: 'calc(100vh - 64px)', background: '#f4f7fa' }}>
