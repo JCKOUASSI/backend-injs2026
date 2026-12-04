@@ -648,7 +648,7 @@
           <h6 class="fw-semibold text-muted mb-2">
             Bâtiments ({{ ctx.stats.nb_batiments }} actif{{ ctx.stats.nb_batiments|pluralize }}{% if ctx.stats.nb_batiments_total != ctx.stats.nb_batiments %} / {{ ctx.stats.nb_batiments_total }}{% endif %})
           </h6>
-          <div class="table-responsive mb-3">
+          <div class="table-responsive mb-3" style="max-height: 280px; overflow-y: auto;">
             <table class="table table-sm table-hover align-middle mb-0">
               <thead class="table-light">
                 <tr>

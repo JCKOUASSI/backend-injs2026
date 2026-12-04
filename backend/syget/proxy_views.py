@@ -38,6 +38,8 @@ _EMBED_HIDE_NAV_CSS = (
     ".bg-primary:not(.bg-opacity-10):not(.bg-opacity-25), .badge.bg-primary:not(.bg-opacity-10):not(.bg-opacity-25) { background-color: #1267D6 !important; color: #ffffff !important; }"
     ".bg-primary.bg-opacity-10, .bg-primary-subtle { background-color: rgba(18, 103, 214, 0.12) !important; color: #1267D6 !important; }"
     ".text-primary:not(.btn):not(.bg-primary) { color: #1267D6 !important; }"
+    ".table-responsive, .card .list-group { max-height: 360px !important; overflow-y: auto !important; }"
+    ".table-responsive thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; }"
     "</style></head>"
 )
 
