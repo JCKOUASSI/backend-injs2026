@@ -302,8 +302,10 @@
   const margePct = parseInt("{{ marge_pct|default:20 }}", 10);
   const maxForms = parseInt("{{ formset_max_num }}", 10) || 20;
   const defaults = JSON.parse(document.getElementById("sim-defaults").textContent);
-  const chiffresUrlTpl = "{% url 'simulation:formation_chiffres' formation_id=99999999 %}".replace("99999999", "{id}");
-  const formationsSearchUrl = "{% url formations_search_url_name %}";
+  const _sygetPrefix = window.location.pathname.startsWith("/syget-app/") ? "/syget-app" : "";
+  const _withPrefix = (u) => (_sygetPrefix && u.startsWith("/") && !u.startsWith(_sygetPrefix + "/")) ? (_sygetPrefix + u) : u;
+  const chiffresUrlTpl = _withPrefix("{% url 'simulation:formation_chiffres' formation_id=99999999 %}").replace("99999999", "{id}");
+  const formationsSearchUrl = _withPrefix("{% url formations_search_url_name %}");
 
   const container = document.getElementById("formation-blocks-container");
   const templateWrap = document.getElementById("formation-block-template");
