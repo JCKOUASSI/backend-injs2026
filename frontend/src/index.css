@@ -913,3 +913,105 @@ a.top-bar-user:hover .user-avatar { filter: brightness(1.05); }
   .stats-grid, .grid-2, .grid-4 { grid-template-columns: 1fr; }
   .page-content { padding: 1rem; }
 }
+
+/* ── Modale détail étudiant / finance : onglets & résumé premium ── */
+.finance-modal .modal-content {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+.finance-modal .modal-header {
+  background: linear-gradient(135deg, #0a2540 0%, #1267D6 100%);
+  color: #ffffff;
+  padding: 1rem 1.4rem;
+  border-bottom: none;
+}
+.finance-modal .modal-header h5 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.finance-modal .modal-header .btn-close {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  width: 32px;
+  height: 32px;
+  font-size: 1.2rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.finance-modal .modal-header .btn-close:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+.finance-detail-tabs {
+  list-style: none;
+  margin: 0 0 1rem 0;
+  padding: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  background: #f1f5f9;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+}
+.finance-detail-tabs li {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.finance-detail-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.finance-detail-tab:hover {
+  background: rgba(18, 103, 214, 0.08);
+  color: #1267D6;
+}
+.finance-detail-tab.active {
+  background: #1267D6;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(18, 103, 214, 0.28);
+}
+.finance-modal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0.75rem 1.1rem;
+  margin-bottom: 1.15rem;
+  background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%);
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  color: #1e293b;
+}
+.finance-modal-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.finance-modal-summary i {
+  color: #1267D6;
+}
+
