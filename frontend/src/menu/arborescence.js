@@ -329,6 +329,17 @@ export const ARBORESCENCE = [
         },
       },
       {
+        id: 'syget.hub',
+        libelle: 'SYGET (Nouveau)',
+        description: 'Gestion des emplois du temps SYGET et publication Présences QR',
+        icone: 'bi-calendar2-check',
+        chemin: '/syget',
+        droit: {
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
         id: 'get_injs.tableau',
         libelle: 'Emplois du temps',
         description: 'Grille hebdomadaire',

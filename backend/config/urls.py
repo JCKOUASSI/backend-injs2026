@@ -68,6 +68,9 @@ urlpatterns = [
     # prompt P11 : mêmes vues, mêmes permissions, deux chemins équivalents.
     path('api/edts/', include('edts.urls')),
     path('api/timetable/', include('edts.urls')),
+    # SYGET — Emplois du temps & Interopérabilité (additif, remplace GET INJS sans supprimer edts)
+    path('api/syget/', include('syget.urls')),
+    path('api/interop/', include('syget.interop_urls')),
     # Lot L7 — Administration, RH, Patrimoine
     path('api/administrations/', include('administrations.urls')),
     path('api/rh/', include('ressources_humaines.urls')),

@@ -138,6 +138,7 @@ const PresencesContrat = lazy(() => import('./pages/presences/PresencesContrat')
 const CoursLmd = lazy(() => import('./pages/CoursLmd'))
 const EdtNew = lazy(() => import('./pages/EdtNew'))
 const GetInjsApp = lazy(() => import('./pages/getinjs/GetInjsApp'))
+const SygetHub = lazy(() => import('./pages/syget/SygetHub'))
 const GenerationAnnuelle = lazy(() => import('./pages/getinjs/GenerationAnnuelle'))
 const Simulation = lazy(() => import('./pages/getinjs/Simulation'))
 const BenchV2 = lazy(() => import('./pages/getinjs/BenchV2'))
@@ -1021,6 +1022,13 @@ function App() {
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
               <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>GET INJS APP</li></>}>
                 <GetInjsApp />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/syget" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>SYGET — Emplois du temps</li></>}>
+                <SygetHub />
               </Layout>
             </ProtectedRoute>
           } />

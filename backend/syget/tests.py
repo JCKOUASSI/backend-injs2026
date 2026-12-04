@@ -1,0 +1,101 @@
+import datetime
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from syget.models import (
+    SygetFormation,
+    SygetGroupe,
+    SygetModule,
+    SygetSeance,
+    SygetSpecialite,
+    SygetTypeFormation,
+    SyncOutboxEvent,
+)
+
+User = get_user_model()
+
+
+class SygetInjsLmdTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="syget_tester",
+            email="syget@injs.ci",
+            password="Password123!",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.user)
+
+        self.spec = SygetSpecialite.objects.create(code="EPS", libelle="Éducation Physique")
+        self.type_f = SygetTypeFormation.objects.create(code="INIT", libelle="Formation Initiale")
+        self.module = SygetModule.objects.create(titre="Anatomie", specialite=self.spec)
+        self.formation = SygetFormation.objects.create(
+            intitule="Licence STAPS L1",
+            type_formation=self.type_f,
+            vague="V1",
+            date_debut=datetime.date(2026, 10, 1),
+            date_fin=datetime.date(2027, 6, 30),
+        )
+        self.groupe = SygetGroupe.objects.create(formation=self.formation, nom="G1")
+        self.seance = SygetSeance.objects.create(
+            groupe=self.groupe,
+            module=self.module,
+            site_nom="INJS Marcory",
+            batiment_nom="Bloc A",
+            salle_nom="Amphi 1",
+            formateur_nom="Kouassi",
+            formateur_prenom="Jean",
+            date=datetime.date(2026, 12, 10),
+            heure_debut=datetime.time(8, 0),
+            heure_fin=datetime.time(10, 0),
+            duree_minutes=120,
+        )
+
+    def test_syget_crud_and_publish_and_pointage_flow(self):
+        # 1. Liste formations SYGET
+        resp = self.client.get("/api/syget/formations/")
+        self.assertEqual(resp.status_code, 200)
+
+        # 2. Publication séance -> 201, version 1, outbox SEANCE_PUBLIEE
+        pub = self.client.post(f"/api/syget/seances/{self.seance.pk}/publier/")
+        self.assertEqual(pub.status_code, 201)
+        data = pub.json()
+        seance_uuid = data["seance_uuid"]
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["statut"], "PUBLIEE")
+        self.assertEqual(SyncOutboxEvent.objects.filter(event_type="SEANCE_PUBLIEE").count(), 1)
+
+        # 3. Liste & détail via /api/interop/seances/
+        inter_list = self.client.get("/api/interop/seances/")
+        self.assertEqual(inter_list.status_code, 200)
+        self.assertEqual(inter_list.json()["count"], 1)
+
+        inter_detail = self.client.get(f"/api/interop/seances/{seance_uuid}/")
+        self.assertEqual(inter_detail.status_code, 200)
+        self.assertEqual(inter_detail.json()["salle"]["salle_nom"], "Amphi 1")
+
+        # 4. Callback pointage DEJA_POINTEE -> verrouille la séance
+        pt = self.client.post(
+            f"/api/interop/seances/{seance_uuid}/notifier-pointage/",
+            {"etat_pointage": "DEJA_POINTEE", "nb_pointages": 15},
+            format="json",
+        )
+        self.assertEqual(pt.status_code, 200)
+        self.assertTrue(pt.json()["verrouillee"])
+
+        # 5. Dépublication refusée (409 SEANCE_VERROUILLEE)
+        depub = self.client.post(
+            f"/api/interop/seances/{seance_uuid}/depublier/",
+            {"motif": "Test"},
+            format="json",
+        )
+        self.assertEqual(depub.status_code, 409)
+        self.assertEqual(depub.json()["code"], "SEANCE_VERROUILLEE")
+
+        # 6. Outbox pull & acquittement
+        evs = self.client.get("/api/interop/evenements/").json()["evenements"]
+        self.assertEqual(len(evs), 1)
+        ack = self.client.post(f"/api/interop/evenements/{evs[0]['event_uuid']}/acquitter/")
+        self.assertEqual(ack.status_code, 200)
+        self.assertTrue(ack.json()["consomme_par_pull"])

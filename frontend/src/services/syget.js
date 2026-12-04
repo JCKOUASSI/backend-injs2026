@@ -1,0 +1,34 @@
+import api from './api'
+
+/**
+ * Service API du module SYGET intégré dans INJS LMD.
+ * Consomme /api/syget/* et /api/interop/*.
+ */
+
+export const sygetApi = {
+  // Référentiels & synchronisation
+  syncReferentiels: () => api.post('/syget/sync-referentiels/'),
+  getFormations: () => api.get('/syget/formations/'),
+  getModules: () => api.get('/syget/modules/'),
+  getSpecialites: () => api.get('/syget/specialites/'),
+  getTypesFormation: () => api.get('/syget/types-formation/'),
+
+  // Groupes & séances
+  getGroupes: () => api.get('/syget/groupes/'),
+  createGroupe: (payload) => api.post('/syget/groupes/', payload),
+  publierGroupe: (id) => api.post(`/syget/groupes/${id}/publier/`),
+
+  getSeances: () => api.get('/syget/seances/'),
+  createSeance: (payload) => api.post('/syget/seances/', payload),
+  publierSeance: (id) => api.post(`/syget/seances/${id}/publier/`),
+
+  // Interop & Outbox Présences QR
+  getInteropSeances: () => api.get('/interop/seances/'),
+  depublierSeance: (seanceUuid, motif = '') =>
+    api.post(`/interop/seances/${seanceUuid}/depublier/`, { motif }),
+  getOutboxEvents: (nonConsommes = true) =>
+    api.get(`/interop/evenements/?non_consommes=${nonConsommes ? 'true' : 'false'}`),
+  acquitterEvent: (eventUuid) => api.post(`/interop/evenements/${eventUuid}/acquitter/`),
+}
+
+export default sygetApi

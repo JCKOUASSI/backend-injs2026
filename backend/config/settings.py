@@ -166,6 +166,8 @@ INSTALLED_APPS = [
     'patrimoine.apps.PatrimoineConfig',                  # L7 : équipements, véhicules, maintenance, réservations
     # Lot L8 — Emploi du temps
     'edts.apps.EdtsConfig',                              # L8 : créneaux, plannings, affectations, conflits
+    # SYGET — Remplacement additif GET INJS
+    'syget.apps.SygetConfig',
     # Noyau transverse (audit unifié, P01-01)
     'core.apps.CoreConfig',
     'habilitations',
