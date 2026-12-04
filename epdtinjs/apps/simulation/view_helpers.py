@@ -163,6 +163,18 @@ def simuler_ligne(cd: dict, marge_pct: int) -> SimulationLigneResultat:
         cd["capacite_groupe"],
         cd["duree_creneau_heures"],
     )
+    # Respecter les paramètres saisis par l'utilisateur dans le formulaire de simulation
+    # dès qu'ils diffèrent des chiffres DB (ou si la formation n'a pas encore de groupes/modules en base).
+    if simulation_extra:
+        db_groupes = simulation_extra.get("nb_groupes_requis_override") or 0
+        db_creneaux = simulation_extra.get("creneaux_demandes_total_override") or 0
+        form_creneaux = (
+            cd["nb_groupes"]
+            * cd["nb_modules"]
+            * max(1, math.ceil(cd["heures_par_module"] / max(1, cd["duree_creneau_heures"])))
+        )
+        if db_groupes != cd["nb_groupes"] or db_creneaux != form_creneaux or db_creneaux <= 1:
+            simulation_extra = {}
 
     jours_indices_form = cd.get("jours_semaine") or []
     jours_indices = [int(j) for j in jours_indices_form] if jours_indices_form else jours_indices_param
