@@ -1075,6 +1075,13 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
+          <Route path="/syget/livrables" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Livrables</li></>}>
+                <SygetHub ongletInitial="livrables" />
+              </Layout>
+            </ProtectedRoute>
+          } />
           <Route path="/edt" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
               <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>Emplois du temps</li></>}>

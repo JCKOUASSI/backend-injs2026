@@ -82,6 +82,8 @@ _EMBED_HIDE_NAV_CSS = (
     # Idem pour l'administration Django embarquée (barre d'en-tête + nav latérale).
     "#header, #header-inner, #branding, #user-tools, #nav-sidebar, #nav-sidebar-inner, "
     "#nav-sidebar-apps, #toggle-nav-sidebar, .breadcrumbs, nav.breadcrumbs { display: none !important; }"
+    # Le conteneur d'en-tête de l'admin (barre bordée) disparaît avec son contenu.
+    "div:has(> .container > #header-inner), div:has(> #header-inner) { display: none !important; }"
     ".app-shell { padding: 12px !important; gap: 0 !important; }"
     ".app-main, .main-content, #content, #content-main, main { width: 100% !important; "
     "max-width: 100% !important; margin-left: 0 !important; padding-top: 0 !important; }"

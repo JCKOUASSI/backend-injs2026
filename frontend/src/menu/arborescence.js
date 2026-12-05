@@ -392,6 +392,17 @@ export const ARBORESCENCE = [
           legacy: [['web', 'operationnel']],
         },
       },
+      {
+        id: 'syget.livrables',
+        libelle: 'Livrables',
+        description: 'Centre de téléchargement des livrables SYGET (PDF, exports)',
+        icone: 'bi-cloud-arrow-down',
+        chemin: '/syget/livrables',
+        droit: {
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
     ],
   },
 

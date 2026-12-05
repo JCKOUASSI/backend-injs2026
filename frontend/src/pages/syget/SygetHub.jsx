@@ -12,6 +12,7 @@ const TAB_TO_EPDT_PATH = {
   parametrage: '/syget-app/parametrage/',
   simulation: '/syget-app/simulation/',
   administration: '/syget-app/admin/',
+  livrables: '/syget-app/livrables/',
 }
 
 /**
