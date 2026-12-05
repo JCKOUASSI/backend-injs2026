@@ -26,7 +26,7 @@
         Bonjour, {{ user.get_username }}
       </h1>
       <p class="text-muted mb-0">
-        {{ today|date:"l d F Y" }} &mdash; Voici un aperçu de votre activité
+        {{ today_libelle }} &mdash; Voici un aperçu de votre activité
       </p>
     </div>
     <div class="col-auto">
@@ -44,7 +44,7 @@
     <div class="col-6 col-md-3">
       <div class="card h-100 overflow-hidden stat-card" data-stat-color="{{ stat.color }}">
         <div class="card-body py-3 px-4">
-          <div class="d-flex justify-content-between align-items-start">
+          <div>
             <div>
               <p class="text-muted mb-1" style="font-size:.78rem;text-transform:uppercase;letter-spacing:.6px;font-weight:600;">
                 {{ stat.label }}
@@ -55,9 +55,6 @@
               {% if stat.sous_texte %}
               <p class="text-muted mb-0 mt-1" style="font-size:.78rem;">{{ stat.sous_texte }}</p>
               {% endif %}
-            </div>
-            <div class="stat-icon-wrap">
-              <i class="{{ stat.icon }}"></i>
             </div>
           </div>
         </div>
@@ -73,7 +70,7 @@
       <div class="card h-100">
         <div class="card-header bg-transparent border-bottom d-flex justify-content-between align-items-center py-3 px-4">
           <span class="fw-bold" style="color:#0f172a;">
-            <i class="bi bi-mortarboard me-2 text-primary"></i>Formations récentes
+            Formations récentes
           </span>
           {% if perms.formations.view_formation %}
           <a href="{% url 'formations:list' %}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
@@ -86,11 +83,11 @@
             <table class="table table-hover mb-0">
               <thead class="table-light">
                 <tr>
-                  <th class="px-4">Intitulé</th>
-                  <th>Type</th>
-                  <th>Vague</th>
-                  <th class="text-center">Inscrits</th>
-                  <th class="text-center">Groupes</th>
+                  <th class="px-4">INTITULÉ</th>
+                  <th>TYPE</th>
+                  <th>VAGUE</th>
+                  <th class="text-center">INSCRITS</th>
+                  <th class="text-center">GROUPES</th>
                   <th></th>
                 </tr>
               </thead>
@@ -139,7 +136,7 @@
       <!-- Accès rapides -->
       <div class="card">
         <div class="card-header bg-transparent border-bottom py-3 px-4 fw-bold" style="color:#0f172a;">
-          <i class="bi bi-lightning-charge me-2 text-warning"></i>Accès rapides
+          Accès rapides
         </div>
         <div class="card-body px-4 py-3">
           <div class="row g-2">
@@ -149,7 +146,6 @@
                 <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
                      style="background:#eff6ff;color:#1d4ed8;transition:background .2s;"
                      onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='#eff6ff'">
-                  <i class="bi bi-mortarboard-fill fs-5"></i>
                   <span class="fw-semibold small">Nouvelle formation</span>
                 </div>
               </a>
@@ -161,7 +157,6 @@
                 <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
                      style="background:#f0fdf4;color:#15803d;transition:background .2s;"
                      onmouseover="this.style.background='#dcfce7'" onmouseout="this.style.background='#f0fdf4'">
-                  <i class="bi bi-upload fs-5"></i>
                   <span class="fw-semibold small">Importer auditeurs</span>
                 </div>
               </a>
@@ -173,7 +168,6 @@
                 <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
                      style="background:#faf5ff;color:#7c3aed;transition:background .2s;"
                      onmouseover="this.style.background='#ede9fe'" onmouseout="this.style.background='#faf5ff'">
-                  <i class="bi bi-people-fill fs-5"></i>
                   <span class="fw-semibold small">Liste auditeurs</span>
                 </div>
               </a>
@@ -185,7 +179,6 @@
                 <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
                      style="background:#ecfeff;color:#0e7490;transition:background .2s;"
                      onmouseover="this.style.background='#cffafe'" onmouseout="this.style.background='#ecfeff'">
-                  <i class="bi bi-person-badge fs-5"></i>
                   <span class="fw-semibold small">Importer formateurs</span>
                 </div>
               </a>
@@ -197,7 +190,6 @@
                 <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
                      style="background:#fff7ed;color:#c2410c;transition:background .2s;"
                      onmouseover="this.style.background='#ffedd5'" onmouseout="this.style.background='#fff7ed'">
-                  <i class="bi bi-sliders fs-5"></i>
                   <span class="fw-semibold small">Paramétrage</span>
                 </div>
               </a>
@@ -209,7 +201,6 @@
                 <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
                      style="background:#fef2f2;color:#b91c1c;transition:background .2s;"
                      onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='#fef2f2'">
-                  <i class="bi bi-shield-check fs-5"></i>
                   <span class="fw-semibold small">Chevauchements salles</span>
                 </div>
               </a>
@@ -222,35 +213,20 @@
       <!-- Paramètres en vigueur -->
       <div class="card">
         <div class="card-header bg-transparent border-bottom py-3 px-4 fw-bold" style="color:#0f172a;">
-          <i class="bi bi-gear me-2 text-secondary"></i>Paramètres par défaut
+          Paramètres par défaut
         </div>
         <div class="card-body px-4 py-3">
-          <div class="row g-2 small">
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Max étudiants/groupe</div>
-              <div class="fw-bold" style="color:#0f172a;">{{ params.max_auditeurs_groupe_defaut }}</div>
+          <div class="small">
+            <div class="fw-bold mb-2" style="color:#0f172a;">
+              Max auditeurs / groupe : {{ params.max_auditeurs_groupe_defaut }}
             </div>
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Session matin</div>
-              <div class="fw-bold" style="color:#0f172a;">
-                {{ params.matin_heure_debut_defaut|time:"H:i" }} – {{ params.matin_heure_fin_defaut|time:"H:i" }}
-              </div>
+            <div class="text-muted mb-2">
+              Session matin : {{ params.matin_heure_debut_defaut|time:"H:i" }} - {{ params.matin_heure_fin_defaut|time:"H:i" }}
+              &nbsp;|&nbsp;
+              Après-midi : {{ params.soir_heure_debut_defaut|time:"H:i" }} - {{ params.soir_heure_fin_defaut|time:"H:i" }}
             </div>
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Session après-midi</div>
-              <div class="fw-bold" style="color:#0f172a;">
-                {{ params.soir_heure_debut_defaut|time:"H:i" }} – {{ params.soir_heure_fin_defaut|time:"H:i" }}
-              </div>
-            </div>
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Jours actifs</div>
-              <div class="d-flex flex-wrap gap-1 mt-1">
-                {% for jour in jours_labels %}
-                <span class="badge bg-primary bg-opacity-10 text-primary" style="font-size:.7rem;">{{ jour }}</span>
-                {% empty %}
-                <span class="text-muted">—</span>
-                {% endfor %}
-              </div>
+            <div class="fw-semibold" style="color:#0284c7;">
+              Jours actifs : {{ jours_labels|join:" • " }}
             </div>
           </div>
           <div class="mt-3 pt-2 border-top">

@@ -12,6 +12,36 @@ from django.views import View
 JOURS_NOMS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 
 
+def _date_tableau_de_bord() -> datetime.date:
+    """Date du tableau de bord : démonstration épinglée sinon date du jour."""
+    from django.conf import settings
+
+    brut = (getattr(settings, "SYGET_DEMO_DATE", "") or "").strip()
+    if brut:
+        try:
+            return datetime.date.fromisoformat(brut)
+        except ValueError:
+            pass
+    return datetime.date.today()
+
+
+_JOURS_FR = [
+    "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche",
+]
+_MOIS_FR = [
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+]
+
+
+def _libelle_date_tableau_de_bord() -> str:
+    """Libellé français identique aux captures : « Mercredi 25 novembre 2026 »."""
+    jour = _date_tableau_de_bord()
+    return (
+        f"{_JOURS_FR[jour.weekday()]} {jour.day} {_MOIS_FR[jour.month - 1]} {jour.year}"
+    )
+
+
 class HomeView(LoginRequiredMixin, View):
     """
     Page d'accueil — tableau de bord.
@@ -86,7 +116,8 @@ class HomeView(LoginRequiredMixin, View):
             request,
             self.template_name,
             {
-                "today": datetime.date.today(),
+                "today": _date_tableau_de_bord(),
+                "today_libelle": _libelle_date_tableau_de_bord(),
                 "stats": stats,
                 "formations_recentes": formations_recentes,
                 "params": params,

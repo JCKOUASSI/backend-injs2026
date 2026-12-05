@@ -19,6 +19,10 @@ from django.core.exceptions import ImproperlyConfigured
 
 from config.bootstrap_env import load_env
 
+# Date affichée par le tableau de bord SYGET en mode démonstration :
+# celle des captures de production de référence (vide = date du jour).
+SYGET_DEMO_DATE = os.environ.get("DJANGO_SYGET_DEMO_DATE", "")
+
 load_env()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
