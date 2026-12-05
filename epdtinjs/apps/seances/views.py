@@ -295,6 +295,24 @@ class PlanningChevauchementsView(PlanningReadAccessMixin, View):
         report = detecter_chevauchements(formation_ids if ids_param else None, queryset=queryset_seances(request.user))
         all_formations = list(queryset_formations(request.user).order_by("date_debut", "intitule"))
 
+        # Ligne de périmètre conforme à la fenêtre de production :
+        # « Périmètre vérifié : Site (n salles) • … • n groupes actifs ».
+        from django.db.models import Count
+
+        from apps.groupes.models import Groupe
+        from apps.parametrage.models import Salle
+
+        sites_salles = (
+            Salle.objects.order_by()
+            .values("batiment__site__nom")
+            .annotate(nb=Count("pk"))
+            .order_by("batiment__site__nom")
+        )
+        perimetre = " • ".join(
+            f"{row['batiment__site__nom']} ({row['nb']} salle{'s' if row['nb'] > 1 else ''})"
+            for row in sites_salles
+            if row["batiment__site__nom"]
+        )
         context = {
             "report": report,
             "formations_choices": all_formations,
@@ -302,6 +320,10 @@ class PlanningChevauchementsView(PlanningReadAccessMixin, View):
             # Le journal d'audit est affiché dans la même fenêtre que le
             # contrôle de non-collision (fenêtre SYGET de référence).
             "audit_logs": journaux_audit_pour_utilisateur(request.user)[:50],
+            "nb_seances_planifiees": queryset_seances(request.user).count(),
+            "perimetre_ligne": (
+                f"Périmètre vérifié : {perimetre} • {Groupe.objects.count()} groupes actifs."
+            ),
         }
         return render(request, self.template_name, context)
 

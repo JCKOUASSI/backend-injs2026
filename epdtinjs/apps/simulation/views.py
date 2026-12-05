@@ -124,14 +124,137 @@ class FormationSearchView(RoleProtectedMixin, View):
         )
 
 
+def _contexte_resultats(resultats, marge_pct: int) -> dict:
+    """Sous-lignes des tuiles + hypothèses read-only (conformes capture production)."""
+    ctx = {"kpi_subs": None, "hypotheses": None}
+    if not resultats:
+        return ctx
+    ligne = resultats[0]
+    r = ligne.resultat
+    inputs = r.inputs
+    subs = {}
+    # Répartition des groupes par niveau (A3, A4…) depuis la base
+    repartition = ""
+    effectif = None
+    if ligne.formation_id:
+        from apps.groupes.models import Groupe
+
+        groupes = list(Groupe.objects.filter(formation_id=ligne.formation_id))
+        compteurs: dict = {}
+        for g in groupes:
+            prefix = g.nom.split("_")[0]
+            compteurs[prefix] = compteurs.get(prefix, 0) + 1
+        repartition = " + ".join(
+            f"{nb} groupe{'s' if nb > 1 else ''} {niv}" for niv, nb in sorted(compteurs.items())
+        )
+        from apps.groupes.models import GroupeAuditeur
+
+        effectif = (
+            GroupeAuditeur.objects.filter(groupe__in=groupes)
+            .values("auditeur")
+            .distinct()
+            .count()
+        )
+    subs["groupes"] = repartition
+    seances_par_groupe = r.creneaux_demandes_total // max(1, r.nb_groupes_requis)
+    subs["seances"] = f"{seances_par_groupe} séances de {inputs.duree_creneau_heures}h par groupe"
+    jours_marge = r.jours_ouvres_minimum * (1 + marge_pct / 100)
+    subs["jours"] = f"{jours_marge:.1f}".replace(".", ",") + f" jours avec marge de {marge_pct} %"
+    subs["taux"] = (
+        f"{inputs.max_salles_simultanees_module} salles simultanées "
+        f"sur {inputs.nb_salles} actives"
+    )
+    ctx["kpi_subs"] = subs
+
+    # Hypothèses read-only du scénario simulé
+    hypo: list = []
+    intitule = ligne.intitule or ""
+    if len(intitule) > 42:
+        intitule = intitule[:42].rstrip() + "…"
+    hypo.append(("Formation de référence", intitule or "—"))
+    nb_auditeurs = effectif
+    sites_libelle = ""
+    if ligne.formation_id:
+        from apps.parametrage.models import Salle
+
+        sites = list(
+            Salle.objects.order_by()
+            .values_list("batiment__site__nom", flat=True)
+            .distinct()
+        )
+        sites = [x for x in sites if x]
+        sites_libelle = f" ({' + '.join(sites)})" if sites else ""
+    hypo.append(("Effectif prévisionnel", f"{nb_auditeurs} auditeurs" if nb_auditeurs is not None else "—"))
+    hypo.append(("Taille maximale d'un groupe", f"{inputs.capacite_groupe} auditeurs / groupe"))
+    hypo.append(
+        (
+            "Volume horaire par groupe",
+            f"{inputs.nb_modules * inputs.heures_par_module} heures ({inputs.nb_modules} modules)",
+        )
+    )
+    hypo.append(
+        (
+            "Créneau unitaire / Plafond jour",
+            f"{inputs.duree_creneau_heures} heures • {inputs.creneaux_par_jour} séances / jour",
+        )
+    )
+    hypo.append(("Salles actives disponibles", f"{inputs.nb_salles} salles{sites_libelle}"))
+    hypo.append(("Marge de sécurité calendaire", f"{marge_pct} %"))
+    ctx["hypotheses"] = hypo
+    return ctx
+
+
+def _simuler_formset(formset):
+    """Résultats de simulation d'un formset (partagés GET chargé / POST).
+
+    Pour un formset non lié (scénario chargé en GET), on reconstitue les
+    données depuis les valeurs initiales et les défauts des champs.
+    """
+    marge = int(getattr(ParametreGeneral.get(), "marge_simulation_pct", None) or 20)
+    resultats = []
+    for form in formset.forms:
+        if form.is_bound:
+            if not form.is_valid():
+                continue
+            cd = form.cleaned_data
+        else:
+            cd = {}
+            for name, field in form.fields.items():
+                if name in form.initial and form.initial[name] is not None:
+                    cd[name] = form.initial[name]
+                elif field.initial is not None:
+                    cd[name] = field.initial
+            if cd.get("max_salles_simultanees_module") is None:
+                cd["max_salles_simultanees_module"] = cd.get("nb_salles") or 1
+            if not cd.get("nb_groupes"):
+                continue
+        try:
+            resultats.append(simuler_ligne(cd, marge))
+        except Exception:
+            continue
+    return resultats or None
+
+
 class SimulationView(RoleProtectedMixin, View):
     permission_required = "formations.view_formation"
     template_name = "simulation/index.html"
 
     def get(self, request):
         scenario_initial = _charger_scenario_initial(request)
+        scenario_actif = None
+        liste_scenarios = _scenarios_utilisateur(request.user)
+        brut = request.GET.get("scenario", "").strip()
+        if brut.isdigit():
+            scenario_actif = next((sc for sc in liste_scenarios if sc.pk == int(brut)), None)
+        elif liste_scenarios:
+            scenario_actif = liste_scenarios[0]
+        _resultats_get = None
+        if scenario_actif is not None and not scenario_initial:
+            scenario_initial = deserialize_formset_initial(scenario_actif.payload)
         if scenario_initial is not None:
             formset = SimulationFormationFormSet(initial=scenario_initial, prefix="form")
+            _resultats_get = _simuler_formset(formset)
+            ctx_res = _contexte_resultats(_resultats_get, int(getattr(ParametreGeneral.get(), "marge_simulation_pct", None) or 20))
             formation_ids = filter_formation_ids_pour_utilisateur(
                 request.user,
                 [row.get("formation_id") for row in scenario_initial if row.get("formation_id")],
@@ -148,7 +271,12 @@ class SimulationView(RoleProtectedMixin, View):
                     request,
                     formset=formset,
                     form=formset.forms[0] if formset.forms else None,
+                    resultats=_resultats_get,
+                    synthese=None,
+                    scenario_actif=scenario_actif,
                     formations_chargees=formations_chargees,
+                    kpi_subs=ctx_res["kpi_subs"],
+                    hypotheses=ctx_res["hypotheses"],
                     marge_pct=int(getattr(ParametreGeneral.get(), "marge_simulation_pct", None) or 20),
                     chiffres_url_name="simulation:formation_chiffres",
                     formations_search_url_name="simulation:formations_search",
@@ -258,6 +386,7 @@ class SimulationView(RoleProtectedMixin, View):
 
         # Pour les tests qui lisent form.initial
         form_compat = formset.forms[0] if formset.forms else None
+        ctx_res = _contexte_resultats(resultats, marge_pct)
 
         return render(
             request,
@@ -269,6 +398,8 @@ class SimulationView(RoleProtectedMixin, View):
                 resultats=resultats,
                 synthese=synthese,
                 formations_chargees=formations_chargees,
+                kpi_subs=ctx_res["kpi_subs"],
+                hypotheses=ctx_res["hypotheses"],
                 marge_pct=marge_pct,
                 chiffres_url_name="simulation:formation_chiffres",
                 formations_search_url_name="simulation:formations_search",

@@ -120,6 +120,11 @@ class SimulationResult:
     diagnostics: list[Diagnostic] = field(default_factory=list)
     recommandations: list[str] = field(default_factory=list)
 
+    @property
+    def taux_occupation_pct(self) -> float:
+        """Taux d'occupation en pourcentage (affichage tuiles)."""
+        return self.taux_occupation * 100
+
 
 @dataclass(frozen=True)
 class SimulationLigneResultat:

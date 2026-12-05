@@ -192,8 +192,11 @@
   </div>
   {% else %}
   <div class="alert alert-success border-0 shadow-sm rounded-3 mb-4">
-    <i class="bi bi-check-circle-fill me-2"></i>
-    <strong>Aucun conflit horaire détecté</strong> : aucune salle n'est occupée par deux formations différentes sur le même créneau.
+    <div class="fw-bold">
+      <i class="bi bi-check-circle-fill me-2"></i>
+      Aucun chevauchement de salle ni de formateur détecté sur les {{ nb_seances_planifiees }} séances planifiées.
+    </div>
+    <div class="small mt-1" style="color:#15803d;">{{ perimetre_ligne }}</div>
   </div>
   {% endif %}
 
@@ -320,7 +323,7 @@
             <tr>
               <td class="px-4 text-muted small">{{ log.created_at|date:"d/m/Y H:i" }}</td>
               <td>{{ log.actor.username|default:"—" }}</td>
-              <td><span class="badge text-bg-info text-uppercase">{{ log.get_action_display }}</span></td>
+              <td><span class="badge text-bg-info text-uppercase">{{ log.action }}</span></td>
               <td>
                 {% if log.groupe %}{{ log.groupe.nom }} (Formation)
                 {% elif log.seance %}Séance du {{ log.seance.date|date:"d/m/Y" }}

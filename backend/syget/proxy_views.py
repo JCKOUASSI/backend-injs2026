@@ -92,35 +92,6 @@ _HTML_URL_RE = re.compile(
 )
 
 
-_EMBED_HIDE_NAV_CSS = (
-    "<style>"
-    ":root { --sky-blue: #1267D6 !important; --bs-primary: #1267D6 !important; --bs-primary-rgb: 18,103,214 !important; --accent: #1267D6 !important; --accent-strong: #1852B5 !important; }"
-    # Aucune barre de navigation dans les fenêtres SYGET : la navigation
-    # est portée par le hub INJS LMD (menu latéral + accès directs).
-    ".app-sidebar, .main-topbar, .mobile-topbar, .topbar-title, .topbar-actions, "
-    ".sidebar-footer, .brand, #nav-sidebar, #toggle-nav-sidebar { display: none !important; }"
-    # Idem pour l'administration Django embarquée (barre d'en-tête + nav latérale).
-    "#header, #header-inner, #branding, #user-tools, #nav-sidebar, #nav-sidebar-inner, "
-    "#nav-sidebar-apps, #toggle-nav-sidebar, .breadcrumbs, nav.breadcrumbs { display: none !important; }"
-    # Le conteneur d'en-tête de l'admin (barre bordée) disparaît avec son contenu.
-    "div:has(> .container > #header-inner), div:has(> #header-inner) { display: none !important; }"
-    ".app-shell { padding: 12px !important; gap: 0 !important; }"
-    ".app-main, .main-content, #content, #content-main, main { width: 100% !important; "
-    "max-width: 100% !important; margin-left: 0 !important; padding-top: 0 !important; }"
-    ".btn-primary, .btn-primary *, .btn-sky, .btn-sky *, .btn-accent, .btn-accent *, .btn-info, .btn-info *, .btn-dark, .btn-dark *, .nav-pills .nav-link.active, .nav-pills .nav-link.active *, .page-item.active .page-link { color: #ffffff !important; }"
-    ".btn-primary, .btn-sky, .btn-accent, .btn-info, .btn-dark, .nav-pills .nav-link.active, .page-item.active .page-link { background-color: #1267D6 !important; border-color: #1267D6 !important; color: #ffffff !important; }"
-    ".btn-primary:hover, .btn-sky:hover, .btn-accent:hover, .btn-info:hover, .btn-dark:hover { background-color: #1852B5 !important; border-color: #1852B5 !important; color: #ffffff !important; }"
-    ".btn-outline-primary, .btn-outline-info { color: #1267D6 !important; border-color: #1267D6 !important; }"
-    ".btn-outline-primary:hover, .btn-outline-primary:hover *, .btn-outline-info:hover, .btn-outline-info:hover * { background-color: #1267D6 !important; border-color: #1267D6 !important; color: #ffffff !important; }"
-    ".bg-primary:not(.bg-opacity-10):not(.bg-opacity-25), .badge.bg-primary:not(.bg-opacity-10):not(.bg-opacity-25) { background-color: #1267D6 !important; color: #ffffff !important; }"
-    ".bg-primary.bg-opacity-10, .bg-primary-subtle { background-color: rgba(18, 103, 214, 0.12) !important; color: #1267D6 !important; }"
-    ".text-primary:not(.btn):not(.bg-primary) { color: #1267D6 !important; }"
-    ".table-responsive, .card .list-group { max-height: 360px !important; overflow-y: auto !important; }"
-    ".table-responsive thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; }"
-    ".card:has(.dropdown-menu.show) { position: relative !important; z-index: 1050 !important; overflow: visible !important; }"
-    ".card .dropdown-menu.show { z-index: 1060 !important; }"
-    "</style></head>"
-)
 
 
 _EMBED_EXPORT_SCRIPT = (
@@ -218,8 +189,6 @@ def _rewrite_html(html: bytes) -> bytes:
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
-    if "</head>" in text:
-        text = text.replace("</head>", _EMBED_HIDE_NAV_CSS, 1)
     if "</body>" in text:
         text = text.replace("</body>", _EMBED_EXPORT_SCRIPT + "</body>", 1)
     return text.encode("utf-8")

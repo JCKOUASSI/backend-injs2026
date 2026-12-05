@@ -169,6 +169,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "shared.context_processors.perimetre_utilisateur",
+                "shared.context_processors.profil_edt",
             ],
         },
     },

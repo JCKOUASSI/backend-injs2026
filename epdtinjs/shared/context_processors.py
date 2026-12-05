@@ -15,3 +15,20 @@ def perimetre_utilisateur(request):
             ),
         }
     return {"perimetre_gestionnaire_limite": False, "perimetre_gestionnaire_message": ""}
+
+
+ROLES_EDT = ("ADMIN_EDT", "GESTIONNAIRE_EDT", "DIRECTION_EDT", "RUP_EDT")
+
+
+def profil_edt(request):
+    """Expose le profil RBAC EDT affiché dans la barre de titre (captures)."""
+    profil = "ADMIN_EDT"
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "is_authenticated", False):
+        groupes = set(user.groups.values_list("name", flat=True))
+        choisi = next((r for r in ROLES_EDT if r in groupes), None)
+        if choisi:
+            profil = choisi
+        elif not user.is_staff:
+            profil = "LECTURE_EDT"
+    return {"profil_edt": profil}

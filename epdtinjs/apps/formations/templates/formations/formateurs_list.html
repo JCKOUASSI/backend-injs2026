@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Enseignants{% endblock %}
+{% block title %}Formateurs{% endblock %}
 {% block nav_formateurs %}active-link{% endblock %}
-{% block topbar_title %}Référentiel des enseignants{% endblock %}
+{% block topbar_title %}Référentiel formateurs{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-4">
@@ -19,10 +19,10 @@
   <div class="d-flex justify-content-between align-items-start mb-4">
     <div>
       <h1 class="fw-bold mb-1" style="font-size:1.7rem;color:#0f172a;">
-        <i class="bi bi-person-badge me-2 text-primary"></i>Enseignants
+        <i class="bi bi-person-badge me-2 text-primary"></i>Formateurs
       </h1>
       <p class="text-muted mb-0">
-        Référentiel global (import Excel), incluant les intervenants des formations hors LMD.
+        Référentiel global des formateurs et spécialités d’enseignement (dispatch séances).
         {% if filtre_specialite_rup %}
         <span class="d-block small text-info mt-1">
           Liste filtrée : enseignants compatibles avec la spécialité de votre module RUP.
@@ -33,9 +33,6 @@
     <div class="d-flex gap-2 flex-wrap align-items-center">
       <a href="{% url 'formations:formateurs_import_page' %}" class="btn btn-success rounded-pill px-4">
         <i class="bi bi-upload me-2"></i>Importer Excel
-      </a>
-      <a href="{% url 'formations:list' %}" class="btn btn-outline-secondary rounded-pill px-3">
-        ← Formations
       </a>
     </div>
   </div>
@@ -49,14 +46,13 @@
         <table class="table table-sm align-middle mb-0">
           <thead class="table-light">
             <tr>
-              <th class="px-4">Numéro</th>
+              <th class="px-4">Numéro / Matricule</th>
               <th>Nom</th>
               <th>Prénom</th>
-              <th>Email</th>
-              <th>Téléphone</th>
+              <th>E-mail</th>
               <th>Organisation</th>
               <th>Spécialités</th>
-              <th class="text-end px-3">Disponibilité</th>
+              <th class="text-end px-3"></th>
             </tr>
           </thead>
           <tbody>
@@ -66,24 +62,24 @@
               <td class="fw-semibold">{{ f.nom|default:"—" }}</td>
               <td>{{ f.prenom|default:"—" }}</td>
               <td class="small">{{ f.email|default:"—" }}</td>
-              <td class="small">{{ f.telephone|default:"—" }}</td>
               <td class="small">{{ f.organisation|default:"—" }}</td>
               <td class="small">
                 {% for s in f.specialites.all %}
-                <span class="badge bg-light text-dark border me-1 mb-1" title="{{ s.libelle }}">{{ s.code }}</span>
+                <span class="badge me-1 mb-1" style="background:#dbeafe;color:#1d4ed8;" title="{{ s.libelle }}">{{ s.code }}</span>
                 {% empty %}
                 <span class="text-muted">—</span>
                 {% endfor %}
               </td>
               <td class="text-end px-3">
-                <a href="{% url 'injs_lmd:formateur_indisponibilites' f.pk %}" class="btn btn-sm btn-outline-primary rounded-pill">
-                  <i class="bi bi-calendar-x me-1"></i>Indispos &amp; Charge
+                <a href="{% url 'injs_lmd:formateur_indisponibilites' f.pk %}"
+                   class="btn btn-sm btn-light border rounded-pill px-2" title="Indisponibilités &amp; charge">
+                  <i class="bi bi-calendar-x"></i>
                 </a>
               </td>
             </tr>
             {% empty %}
             <tr>
-              <td colspan="8" class="text-muted text-center py-4">
+              <td colspan="7" class="text-muted text-center py-4">
                 Aucun enseignant enregistré. Utilisez <strong>Importer Excel</strong>.
               </td>
             </tr>
@@ -91,6 +87,45 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- Affectations (capture production) -->
+  <h2 class="fw-bold mt-4 mb-3" style="font-size:1.15rem;color:#0f172a;">
+    Affectations Formateurs ↔ Groupes ↔ Modules (Unité Pédagogique / RUP)
+  </h2>
+  <div class="card shadow-sm mb-4">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="px-4">Groupe</th>
+            <th>Module</th>
+            <th>Formateur désigné</th>
+            <th>Numéro</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for aff in affectations %}
+          <tr>
+            <td class="px-4">
+              <span class="badge" style="background:#ede9fe;color:#7c3aed;">{{ aff.groupe.nom }}</span>
+            </td>
+            <td>{{ aff.module.titre }}</td>
+            <td>{{ aff.formateur.nom }} {{ aff.formateur.prenom }}</td>
+            <td class="font-monospace small">{{ aff.formateur.numero }}</td>
+            <td>
+              <span class="badge rounded-pill" style="background:#dcfce7;color:#16a34a;">Affecté</span>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" class="text-muted text-center py-4">Aucune affectation.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 </div>

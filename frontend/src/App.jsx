@@ -1031,51 +1031,42 @@ function App() {
               registre Interop / Outbox, sélecteurs pour pages contextuelles). */}
           <Route path="/syget" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Accueil</li></>}>
-                <SygetHub ongletInitial="accueil" />
-              </Layout>
+              <SygetHub ongletInitial="accueil" />
             </ProtectedRoute>
           } />
           <Route path="/syget/formations" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Formations</li></>}>
-                <SygetHub ongletInitial="formations" />
-              </Layout>
+              <SygetHub ongletInitial="formations" />
             </ProtectedRoute>
           } />
           <Route path="/syget/auditeurs" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Auditeurs</li></>}>
-                <SygetHub ongletInitial="auditeurs" />
-              </Layout>
+              <SygetHub ongletInitial="auditeurs" />
             </ProtectedRoute>
           } />
           <Route path="/syget/formateurs" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Formateurs</li></>}>
-                <SygetHub ongletInitial="formateurs" />
-              </Layout>
+              <SygetHub ongletInitial="formateurs" />
             </ProtectedRoute>
           } />
           <Route path="/syget/parametrage" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Paramétrage</li></>}>
-                <SygetHub ongletInitial="parametrage" />
-              </Layout>
+              <SygetHub ongletInitial="parametrage" />
             </ProtectedRoute>
           } />
           <Route path="/syget/simulation" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Simulation</li></>}>
-                <SygetHub ongletInitial="simulation" />
-              </Layout>
+              <SygetHub ongletInitial="simulation" />
+            </ProtectedRoute>
+          } />
+          <Route path="/syget/livrables" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <SygetHub ongletInitial="livrables" />
             </ProtectedRoute>
           } />
           <Route path="/syget/administration" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Administration</li></>}>
-                <SygetHub ongletInitial="administration" />
-              </Layout>
+              <SygetHub ongletInitial="administration" />
             </ProtectedRoute>
           } />
           <Route path="/edt" element={

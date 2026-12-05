@@ -140,7 +140,7 @@ def _executer_import_formateurs(request, fichier) -> HttpResponseRedirect:
     messages.success(
         request,
         f"Import des enseignants terminé : {report.nb_lignes} ligne(s) lue(s), "
-        f"{report.nb_formateurs_importes} enseignant(s) importé(s), "
+        f"{report.nb_formateurs_importes} formateur(s) importé(s), "
         f"{report.nb_formateurs_mis_a_jour} mis à jour, {report.nb_erreurs} erreur(s).",
     )
     return redirect(redirect_url)
@@ -181,6 +181,11 @@ class FormateursListView(RoleProtectedMixin, View):
                 "formateurs": formateurs,
                 "filtre_specialite_rup": utilisateur_est_rup(request.user)
                 and not utilisateur_voit_toutes_les_formations(request.user),
+                "affectations": list(
+                    AffectationFormateurGroupe.objects.select_related(
+                        "groupe", "module", "formateur"
+                    ).order_by("groupe__nom", "module__titre", "formateur__nom")
+                ),
             },
         )
 
@@ -339,6 +344,25 @@ class FormationDetailView(RoleProtectedMixin, View):
         periode_form = FormationPeriodeForm(formation=formation)
         context = build_formation_detail_context(formation, module_form, periode_form=periode_form)
         context["est_rup"] = utilisateur_est_rup(request.user)
+        # Sections conformes à la capture de production : site d'accueil par défaut
+        # et extrait des inscriptions (7 premiers auditeurs par ordre alphabétique).
+        from django.db.models import Count
+
+        from apps.auditeurs.models import Auditeur
+        from apps.parametrage.models import Salle
+
+        premiere_salle = Salle.objects.select_related("batiment__site").first()
+        context["site_defaut"] = (
+            premiere_salle.batiment.site.nom if premiere_salle else ""
+        )
+        inscrits = (
+            Auditeur.objects.filter(inscriptions__formation_module__formation=formation)
+            .annotate(nb_modules_inscrits=Count("inscriptions__formation_module", distinct=True))
+            .order_by("nom", "prenom")
+            .distinct()
+        )
+        context["nb_inscrits_total"] = inscrits.count()
+        context["inscriptions_extrait"] = list(inscrites[:7]) if (inscrites := inscrits) else []
         context["perimetre_partiel"] = not utilisateur_voit_formation_entierement(request.user, formation)
         context["modules_up_rup"] = list(modules_up_formation_pour_utilisateur(request.user, pk))
 
@@ -651,7 +675,7 @@ class InscriptionAddView(RoleProtectedMixin, View):
             except ValueError as e:
                 messages.warning(request, str(e))
         if nb_ok:
-            messages.success(request, f"{nb_ok} étudiant(s) inscrit(s).")
+            messages.success(request, f"{nb_ok} auditeur(s) inscrit(s).")
         target = reverse("formations:detail", kwargs={"pk": pk})
         return redirect(target)
 
@@ -814,7 +838,7 @@ class InscriptionCopierView(RoleProtectedMixin, View):
         nb_inscrits = len({ins.auditeur_id for ins in a_creer})
         messages.success(
             request,
-            f"{nb_inscrits} étudiant(s) inscrit(s) à {len(modules_cible)} module(s) de la formation.",
+            f"{nb_inscrits} auditeur(s) inscrit(s) à {len(modules_cible)} module(s) de la formation.",
         )
 
         if source_formation_id and source_formation_id != pk:
@@ -839,7 +863,7 @@ class InscriptionCopierView(RoleProtectedMixin, View):
             if stats["ajoutes"]:
                 messages.success(
                     request,
-                    f"{stats['ajoutes']} étudiant(s) affecté(s) à leur groupe homologue "
+                    f"{stats['ajoutes']} auditeur(s) affecté(s) à leur groupe homologue "
                     f"(même nom que dans la formation source).",
                 )
             if stats["ignores"]:

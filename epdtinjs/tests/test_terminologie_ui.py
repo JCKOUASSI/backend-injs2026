@@ -93,12 +93,12 @@ def test_accueil_et_menus_conservent_les_liens_et_le_total(admin_terminologie, p
     response = admin_terminologie.get(reverse("home"))
     assert response.status_code == 200
     html = response.content.decode()
-    assert "Liste des étudiants" in html and "Importer des enseignants" in html
+    assert "Liste auditeurs" in html and "Importer formateurs" in html
     assert f'href="{reverse("auditeurs:list")}"' in html
     assert f'href="{reverse("formations:formateurs_list")}"' in html
     assert f'href="{reverse("auditeurs:import")}"' in html
     assert f'href="{reverse("formations:formateurs_import_page")}"' in html
-    stat = next(item for item in response.context["stats"] if item["label"] == "Étudiants")
+    stat = next(item for item in response.context["stats"] if item["label"] == "Auditeurs")
     assert stat["valeur"] == Auditeur.objects.count() == 2
 
 
@@ -111,14 +111,14 @@ def test_repertoires_incluent_les_participants_et_intervenants_hors_lmd(admin_te
     response = admin_terminologie.get(reverse("auditeurs:list"))
     assert response.status_code == 200
     html = response.content.decode()
-    assert "Répertoire des étudiants et des participants des formations hors LMD." in html
+    assert "Répertoire de tous les auditeurs enregistrés" in html
     assert auditeur.matricule in html and auditeur.nom in html
     assert f'href="{reverse("auditeurs:detail", args=[auditeur.pk])}"' in html
 
     response = admin_terminologie.get(reverse("formations:formateurs_list"))
     assert response.status_code == 200
     html = response.content.decode()
-    assert "intervenants des formations hors LMD" in html
+    assert "Référentiel global des formateurs et spécialités d’enseignement" in html
     assert formateur.numero in html and formateur.nom in html
     assert f'href="{reverse("injs_lmd:formateur_indisponibilites", args=[formateur.pk])}"' in html
 
@@ -144,7 +144,7 @@ def test_groupes_et_edition_utilisent_encore_les_champs_et_liens_historiques(adm
     response = admin_terminologie.get(reverse("groupes:list", args=[formation.pk]))
     assert response.status_code == 200
     html = response.content.decode()
-    assert "Étudiants (Excel)" in html and "Enseignants (module)" in html
+    assert "Auditeurs (Excel)" in html and "Formateurs (module)" in html
     assert "Onglets Excel historiques : « Auditeurs », « Formateurs »" in html
     assert f'{reverse("seances:formation_export", args=[formation.pk])}?format=formateurs' in html
     assert f'{reverse("groupes:export_auditeurs", args=[groupe.pk])}' in html
@@ -152,20 +152,20 @@ def test_groupes_et_edition_utilisent_encore_les_champs_et_liens_historiques(adm
 
     response = admin_terminologie.get(reverse("groupes:membre_add", args=[groupe.pk]))
     html = response.content.decode()
-    assert response.status_code == 200 and "Étudiants à affecter" in html
+    assert response.status_code == 200 and "Auditeurs à affecter" in html
     assert 'name="auditeur_ids"' in html and disponible.matricule in html
     response = admin_terminologie.post(
         reverse("groupes:membre_add", args=[groupe.pk]),
         {"auditeur_ids": [disponible.pk], "from_page": "membres"},
         follow=True,
     )
-    assert response.status_code == 200 and "1 étudiant(s) ajouté(s) au groupe." in response.content.decode()
+    assert response.status_code == 200 and "1 auditeur(s) ajouté(s) au groupe." in response.content.decode()
     assert GroupeAuditeur.objects.filter(groupe=groupe, auditeur=disponible).exists()
 
     response = admin_terminologie.get(reverse("seances:preview", args=[groupe.pk]))
     assert response.status_code == 200
     html = response.content.decode()
-    assert "Enseignant — nom" in html and 'name="formateur_nom"' in html
+    assert "Formateur — nom" in html and 'name="formateur_nom"' in html
     assert "Onglet Excel historique : « Formateurs »" in html
     assert f'{reverse("seances:export", args=[groupe.pk])}?format=formateurs' in html
 
@@ -223,14 +223,14 @@ def test_imports_excel_existants_et_messages_sont_preserves(admin_terminologie, 
     response = admin_terminologie.post(
         reverse("auditeurs:import"), {"formation": formation.pk, "fichier": etudiants}, follow=True
     )
-    assert response.status_code == 200 and "1 étudiant(s) créé(s)" in response.content.decode()
+    assert response.status_code == 200 and "1 auditeur(s) créé(s)" in response.content.decode()
     assert Inscription.objects.filter(formation=formation, auditeur__matricule="HIST-123").exists()
 
     enseignants = xlsx_upload("formateurs.xlsx", ["numero", "nom", "prenom"], ["F-HIST-01", "IMPORT", "Jean"])
     response = admin_terminologie.post(
         reverse("formations:formateurs_import_page"), {"fichier": enseignants}, follow=True
     )
-    assert response.status_code == 200 and "1 enseignant(s) importé(s)" in response.content.decode()
+    assert response.status_code == 200 and "1 formateur(s) importé(s)" in response.content.decode()
     assert Formateur.objects.filter(numero="F-HIST-01", nom="IMPORT").exists()
 
 
@@ -359,7 +359,8 @@ def test_libelles_niveau_remplacent_grade_dans_les_listes(admin_terminologie, pa
     auditeur.save(update_fields=["grade"])
 
     html = admin_terminologie.get(reverse("auditeurs:list")).content.decode()
-    assert "<th>Niveau</th>" in html and "<th>Grade</th>" not in html
+    assert "<th>Grade</th>" in html and "<th>Niveau</th>" not in html
+    assert '<th class="text-center">Sexe</th>' in html and "<th>Téléphone</th>" in html and "<th>Groupe affecté</th>" in html
 
     html = admin_terminologie.get(reverse("auditeurs:detail", args=[auditeur.pk])).content.decode()
     assert "NIVEAU-GROUPE" in html and "GRADE" not in html
@@ -376,7 +377,7 @@ def test_libelles_niveau_remplacent_grade_dans_les_listes(admin_terminologie, pa
 
     html = admin_terminologie.get(reverse("formations:detail", args=[formation.pk])).content.decode()
     assert ">Niveaux administratifs</label>" in html and ">Grades administratifs</label>" not in html
-    assert "<th>Niveau</th>" in html
+    assert "<th>Grade</th>" in html
 
     # Les identifiants techniques et les valeurs historiques ne changent pas.
     assert Auditeur._meta.get_field("grade").column == "grade"
@@ -451,5 +452,5 @@ def test_import_accepte_la_colonne_niveau_comme_alias_de_grade(admin_terminologi
         reverse("auditeurs:import"), {"formation": formation.pk, "fichier": fichier}, follow=True
     )
     assert response.status_code == 200
-    assert "1 étudiant(s) créé(s)" in response.content.decode()
+    assert "1 auditeur(s) créé(s)" in response.content.decode()
     assert Auditeur.objects.get(matricule="NIV-001").grade == "A3"
