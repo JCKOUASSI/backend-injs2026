@@ -2,18 +2,71 @@ import { useMemo } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
-const TAB_TO_EPDT_PATH = {
-  accueil: '/syget-app/accueil/',
-  formations: '/syget-app/formations/',
-  etudiants: '/syget-app/auditeurs/',
-  auditeurs: '/syget-app/auditeurs/',
-  enseignants: '/syget-app/formations/formateurs/',
-  formateurs: '/syget-app/formations/formateurs/',
-  parametrage: '/syget-app/parametrage/',
-  simulation: '/syget-app/simulation/',
-  administration: '/syget-app/admin/',
-  livrables: '/syget-app/livrables/',
+/**
+ * Onglets du hub, alignés un à un sur la navigation réelle d'epdtinjs.
+ *
+ * Référence : la barre latérale `epdtinjs/templates/base.html` (8 entrées) **et**
+ * les accès rapides de `templates/home/index.html` ainsi que
+ * `apps/parametrage/templates/parametrage/index.html`, qui sont les pages
+ * réellement mises en avant par SYGET. L'export d'audit
+ * `Audit-SYGET/export_menus_syget/menus_syget_injs.json` sert de contre-référence
+ * (navigation principale + sous-menus par module). `libelle` reprend le titre de
+ * la page SYGET correspondante ; les alias (`auditeurs`/`etudiants`,
+ * `formateurs`/`enseignants`) suivent le renommage Auditeurs→Étudiants et
+ * Formateurs→Enseignants porté par epdtinjs.
+ *
+ * Volontairement exclus, avec la raison vérifiée côté epdtinjs :
+ * - `/referentiels/types/` : 302 vers `/parametrage/` — pas une page propre ;
+ * - `/parametrage/#pane-parametres|lieux|referentiels|modules` : les 4 onglets
+ *   décrits par l'export d'audit n'existent pas dans le code actuel (aucune ancre
+ *   `id="pane-*"`, aucun JS sur `location.hash`) — ce seraient des liens morts ;
+ * - `/referentiels/specialites/`, `/referentiels/grades/`, `/groupes/` : 404
+ *   (formulaires `parametrage/<x>/create/` ou routes exigeant un identifiant) ;
+ * - `/auditeurs/import/rapport/` : 302 vers `/auditeurs/` ;
+ * - `/logout/` : sans objet, la session est portée par le SSO INJS LMD ;
+ * - les entrées contextuelles de l'export (`/formations/<id>/`,
+ *   `/seances/groupe/<id>/`, `/groupes/formation/<id>/`…) : elles exigent un
+ *   identifiant et restent joignables en naviguant dans la fenêtre SYGET.
+ */
+const ONGLETS_SYGET = {
+  accueil: { chemin: '/syget-app/accueil/', libelle: 'Accueil' },
+  formations: { chemin: '/syget-app/formations/', libelle: 'Formations' },
+  chevauchements: {
+    chemin: '/syget-app/seances/chevauchements/',
+    libelle: 'Chevauchements de salles',
+  },
+  audit: { chemin: '/syget-app/seances/audit/', libelle: 'Audit planning' },
+  etudiants: { chemin: '/syget-app/auditeurs/', libelle: 'Étudiants' },
+  auditeurs: { chemin: '/syget-app/auditeurs/', libelle: 'Étudiants' },
+  'import-etudiants': {
+    chemin: '/syget-app/auditeurs/import/',
+    libelle: 'Importer des étudiants',
+  },
+  enseignants: { chemin: '/syget-app/formations/formateurs/', libelle: 'Enseignants' },
+  formateurs: { chemin: '/syget-app/formations/formateurs/', libelle: 'Enseignants' },
+  'import-enseignants': {
+    chemin: '/syget-app/formations/formateurs/import/',
+    libelle: 'Importer des enseignants',
+  },
+  parametrage: { chemin: '/syget-app/parametrage/', libelle: 'Paramétrage' },
+  modules: { chemin: '/syget-app/referentiels/modules/', libelle: 'Modules — Référentiels' },
+  'referentiel-injs': {
+    chemin: '/syget-app/injs-lmd/referentiel/',
+    libelle: 'Référentiels INJS-LMD & Géofence',
+  },
+  synchronisation: {
+    chemin: '/syget-app/injs-lmd/synchronisation/',
+    libelle: 'Synchronisation Présences QR',
+  },
+  simulation: { chemin: '/syget-app/simulation/', libelle: 'Simulation' },
+  administration: { chemin: '/syget-app/admin/', libelle: 'Administration' },
+  livrables: { chemin: '/syget-app/livrables/', libelle: 'Télécharger Livrables' },
 }
+
+/** Onglet → chemin SYGET proxifié (dérivé d'`ONGLETS_SYGET`, source unique). */
+const TAB_TO_EPDT_PATH = Object.fromEntries(
+  Object.entries(ONGLETS_SYGET).map(([cle, { chemin }]) => [cle, chemin]),
+)
 
 /**
  * Hub SYGET : menus directement accessibles, sans fenêtre de connexion.
@@ -27,6 +80,11 @@ const TAB_TO_EPDT_PATH = {
  * INJS LMD (Présences QR, Emplois du temps, Scolarité…) : SYGET communique
  * avec Présences QR via le pont backend (`/api/presences/seances-edt/
  * syget-publiees/` + notifications de pointage vers le registre SYGET).
+ *
+ * Alignement : un onglet existe ici **si et seulement si** epdtinjs le met dans
+ * sa propre navigation (barre latérale ou accès rapides) et répond 200 sans
+ * argument d'URL. Chaque onglet ouvre la page SYGET d'origine, sans barre de
+ * navigation embarquée (le proxy injecte le CSS de masquage).
  */
 const ACCES_DIRECTS = [
   { to: '/presences', icone: 'bi-qr-code', libelle: 'Présences QR' },
@@ -90,7 +148,7 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
       <iframe
         key={iframeSrc}
         src={iframeSrc}
-        title={`SYGET - ${activeTab}`}
+        title={`SYGET — ${ONGLETS_SYGET[activeTab]?.libelle ?? activeTab}`}
         style={{
           width: '100%',
           flex: 1,
