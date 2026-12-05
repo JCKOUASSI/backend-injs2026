@@ -636,3 +636,32 @@ class SygetPullConfigurationTests(TestCase):
         with mock.patch.dict(os.environ, {"SYGET_UPSTREAM_URL": "http://syget.interne:9001/"}):
             tirer_evenements_syget(transport=transport)
         self.assertTrue(journal[0].startswith("http://syget.interne:9001/api/interop/evenements/"), journal[0])
+
+
+class SygetProxyRewriteTests(TestCase):
+    """Réécriture des URL sortantes d'epdtinjs vers le préfixe proxifié."""
+
+    def test_liens_formulaires_ressources_et_htmx_reecrits(self):
+        from syget.proxy_views import _rewrite_html
+
+        html = (
+            b'<a href="/formations/">x</a>'
+            b'<form action="/auditeurs/import/" hx-post="/seances/groupe/1/preview-htmx/"'
+            b' hx-get="/seances/audit/"><img src="/static/logo.png"></form>'
+        )
+        sorti = _rewrite_html(html).decode()
+        for attendu in (
+            'href="/syget-app/formations/"',
+            'action="/syget-app/auditeurs/import/"',
+            'hx-post="/syget-app/seances/groupe/1/preview-htmx/"',
+            'hx-get="/syget-app/seances/audit/"',
+            'src="/syget-app/static/logo.png"',
+        ):
+            self.assertIn(attendu, sorti)
+
+    def test_url_deja_proxifiee_non_doublee(self):
+        from syget.proxy_views import _rewrite_html
+
+        sorti = _rewrite_html(b'<a href="/syget-app/formations/">x</a>').decode()
+        self.assertIn('href="/syget-app/formations/"', sorti)
+        self.assertNotIn("/syget-app/syget-app/", sorti)

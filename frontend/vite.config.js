@@ -80,6 +80,10 @@ export default defineConfig(({ mode }) => {
         // proxifié : voir le plugin injs-blocage-admin ci-dessus.
         '/static': proxyOpts,
         '/media': proxyOpts,
+        // Fenêtres SYGET embarquées par le hub : sans ce proxy, le serveur
+        // Vite renverrait l'index SPA et chaque iframe réafficherait
+        // l'application INJS LMD au lieu d'epdtinjs (bug constaté en aperçu).
+        '/syget-app': proxyOpts,
       },
     },
     // Serveur de PRÉVISUALISATION (`vite preview`) : sert le bundle de
@@ -95,6 +99,7 @@ export default defineConfig(({ mode }) => {
         '/api': proxyOpts,
         '/static': proxyOpts,
         '/media': proxyOpts,
+        '/syget-app': proxyOpts,
       },
     },
     build: {

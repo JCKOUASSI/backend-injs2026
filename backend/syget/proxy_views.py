@@ -83,7 +83,13 @@ def _strip_sso_params(qs: str) -> str:
     qs = re.sub(rf"(^|&){SSO_QUERY_PARAM}=[^&]*", "", qs)
     return qs.strip("&")
 
-_HTML_URL_RE = re.compile(r'(href|src|action)=(["\'])/(?!syget-app/|/)(.*?)(\2)', re.IGNORECASE)
+# Attributs porteurs d'URL à préfixer : liens, ressources, formulaires ET
+# attributs htmx (hx-get/hx-post/…) — sans ces derniers, un formulaire htmx
+# sorti d'une fenêtre SYGET partirait vers l'hôte INJS LMD au lieu d'epdtinjs.
+_HTML_URL_RE = re.compile(
+    r'(href|src|action|hx-get|hx-post|hx-put|hx-patch|hx-delete)=(["\'])/(?!syget-app/|/)(.*?)(\2)',
+    re.IGNORECASE,
+)
 
 
 _EMBED_HIDE_NAV_CSS = (
