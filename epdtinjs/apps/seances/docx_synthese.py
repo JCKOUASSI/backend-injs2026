@@ -65,7 +65,7 @@ _ENTETES_COL = [
     "PÉRIODE",
     "HORAIRE DU COURS",
     "VOLUME HORAIRE\nRESTANT APRÈS\nLE COURS",
-    "FORMATEURS",
+            "ENSEIGNANTS",
 ]
 
 
@@ -79,11 +79,11 @@ def _fmt_date(d: datetime.date) -> str:
 
 
 def _fmt_heure(t: datetime.time) -> str:
-    return f"{t.hour:02d} H"
+    return f"{t.hour:02d}H{t.minute:02d}"
 
 
 def _fmt_plage(debut: datetime.time, fin: datetime.time) -> str:
-    return f"{_fmt_heure(debut)}-{_fmt_heure(fin)}"
+    return f"{_fmt_heure(debut)} - {_fmt_heure(fin)}"
 
 
 def _fmt_volume(heures: int) -> str:
@@ -253,12 +253,11 @@ def _build_document(
         set_no_border(cell_droite)
 
         lignes_gauche = [
-            ("MINISTÈRE D'ÉTAT, MINISTÈRE DE LA FONCTION PUBLIQUE", True),
-            ("ET DE LA MODERNISATION DE L'ADMINISTRATION", False),
-            ("DIRECTION GÉNÉRALE DE LA FONCTION PUBLIQUE", False),
-            ("DIRECTION DE LA FORMATION ET DU RENFORCEMENT DES CAPACITÉS", False),
-            ("CENTRE DE PERFECTIONNEMENT DES FONCTIONNAIRES", False),
-            ("ET AGENTS DE L'ÉTAT-AMADOU GON COULIBALY", False),
+            ("MINISTÈRE DES SPORTS ET DU CADRE DE VIE", True),
+            ("INSTITUT NATIONAL DE LA JEUNESSE ET DES SPORTS (INJS)", True),
+            ("DIRECTION GÉNÉRALE — SYSTÈME LMD", False),
+            ("SYGET — GESTION DES EMPLOIS DU TEMPS", False),
+            ("ABIDJAN — MARCORY", False),
         ]
         cell_gauche.paragraphs[0].clear()
         for i, (txt, bold) in enumerate(lignes_gauche):
@@ -289,7 +288,7 @@ def _build_document(
 
         # --- Ligne SITE ... GROUPE ---
         p_sg = doc.add_paragraph()
-        add_run_styled(p_sg, "SITE : CPFAE-AGC", size=11, bold=True)
+        add_run_styled(p_sg, "SITE : INJS Marcory", size=11, bold=True)
         add_run_styled(p_sg, "\t" * 12, size=11)
         add_run_styled(p_sg, f"GROUPE : {num_groupe}", size=11, bold=True)
 

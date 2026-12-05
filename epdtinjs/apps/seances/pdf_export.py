@@ -70,7 +70,7 @@ _ENTETES_COL_SYNTHESE = [
     "PÉRIODE",
     "HORAIRE DU COURS",
     "VOLUME HORAIRE<br/>RESTANT APRÈS<br/>LE COURS",
-    "FORMATEURS",
+        "ENSEIGNANTS",
 ]
 _LARGEURS_COL_TWIPS = [3096, 1417, 1560, 1700, 2000, 1461, 1746, 2168]
 
@@ -101,11 +101,11 @@ def _fmt_date_synthese(d: datetime.date) -> str:
 
 
 def _fmt_heure_synthese(t: datetime.time) -> str:
-    return f"{t.hour:02d} H"
+    return f"{t.hour:02d}H{t.minute:02d}"
 
 
 def _fmt_plage_synthese(debut: datetime.time, fin: datetime.time) -> str:
-    return f"{_fmt_heure_synthese(debut)}-{_fmt_heure_synthese(fin)}"
+    return f"{_fmt_heure_synthese(debut)} - {_fmt_heure_synthese(fin)}"
 
 
 def _fmt_volume_synthese(heures: int) -> str:
@@ -306,14 +306,13 @@ def _styles():
     }
 
 
-# Texte institutionnel à afficher en en-tête (aligné sur docx_synthese.py).
+# Texte institutionnel INJS à afficher en en-tête (aligné sur docx_synthese.py).
 _HIERARCHIE_GAUCHE = [
-    "MINISTÈRE D'ÉTAT, MINISTÈRE DE LA FONCTION PUBLIQUE",
-    "ET DE LA MODERNISATION DE L'ADMINISTRATION",
-    "DIRECTION GÉNÉRALE DE LA FONCTION PUBLIQUE",
-    "DIRECTION DE LA FORMATION ET DU RENFORCEMENT DES CAPACITÉS",
-    "CENTRE DE PERFECTIONNEMENT DES FONCTIONNAIRES",
-    "ET AGENTS DE L'ÉTAT-AMADOU GON COULIBALY",
+    "MINISTÈRE DES SPORTS ET DU CADRE DE VIE",
+    "INSTITUT NATIONAL DE LA JEUNESSE ET DES SPORTS (INJS)",
+    "DIRECTION GÉNÉRALE — SYSTÈME LMD",
+    "SYGET — GESTION DES EMPLOIS DU TEMPS",
+    "ABIDJAN — MARCORY",
 ]
 
 _REPUBLIQUE_TITRE = "RÉPUBLIQUE DE CÔTE D'IVOIRE"
@@ -445,7 +444,7 @@ def _page_module_synthese(
     site_groupe = Table(
         [
             [
-                Paragraph("SITE : CPFAE-AGC", styles["ligne_site_groupe"]),
+                Paragraph("SITE : INJS Marcory", styles["ligne_site_groupe"]),
                 Paragraph(f"GROUPE : {_num_groupe(groupe)}", styles["ligne_site_groupe"]),
             ]
         ],
@@ -577,7 +576,7 @@ def _build_pied_de_page(canvas, doc):
     canvas.drawString(
         15 * mm,
         10 * mm,
-        f"SYGEP-CPFAE — Emploi du temps · édité le {edition}",
+        f"INJS LMD / SYGET — Emploi du temps · édité le {edition}",
     )
     canvas.drawRightString(
         largeur - 15 * mm,
@@ -597,7 +596,7 @@ def _document(buffer: BytesIO, titre: str) -> SimpleDocTemplate:
         leftMargin=10 * mm,
         rightMargin=12 * mm,
         title=titre,
-        author="SYGET-CPFAE",
+        author="INJS LMD — SYGET",
         subject="Emploi du temps",
     )
 
