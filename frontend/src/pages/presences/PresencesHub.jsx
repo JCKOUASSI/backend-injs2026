@@ -243,6 +243,9 @@ export default function PresencesHub() {
             <Link to="/presences/poste" className="btn pqr-btn-or">
               <i className="bi bi-phone me-1"></i>Ouvrir le poste de badgeage
             </Link>
+            <Link to="/syget" className="btn btn-sm pqr-btn-verre">
+              <i className="bi bi-calendar2-check me-1"></i>SYGET · Emplois du temps
+            </Link>
           </div>
         </div>
 

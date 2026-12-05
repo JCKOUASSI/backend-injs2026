@@ -6,6 +6,8 @@
 #   - « frontend » (port 3000) : build React servi PAR Django (PREVIEW_SPA=1),
 #     donc l'application web, l'API et l'admin sont sur la même origine.
 #   - « backend »  (port 8000) : Django en mode API uniquement (JSON à la racine).
+#   - « syget »    (port 8001) : application SYGET (epdtinjs), proxifiée par le
+#     backend sous /syget-app/ avec SSO (aucune fenêtre de connexion).
 #   - « cron »     : worker de tâches planifiées (équivalent du service cron Docker).
 #
 # Le sandbox n'ayant pas Docker/PostgreSQL, la base utilisée est SQLite
@@ -14,9 +16,10 @@
 # et charge les données de démo seulement si c'est nécessaire.
 #
 # Usage :
-#   ./scripts/start_dev.sh            # démarre frontend(3000) + backend(8000) + cron
+#   ./scripts/start_dev.sh            # démarre frontend(3000) + backend(8000) + syget(8001) + cron
 #   ./scripts/start_dev.sh frontend   # application web (Django + SPA) sur 3000
 #   ./scripts/start_dev.sh backend    # API Django sur 8000
+#   ./scripts/start_dev.sh syget      # application SYGET (epdtinjs) sur 8001 (SSO actif)
 #   ./scripts/start_dev.sh cron       # worker de tâches planifiées
 #   FRONTEND_MODE=dev ./scripts/start_dev.sh frontend  # Vite + HMR (dev local réel)
 # =============================================================================
@@ -25,7 +28,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND="$ROOT/backend"
 FRONTEND="$ROOT/frontend"
+SYGET="$ROOT/epdtinjs"
 VENV="$BACKEND/.venv"
+SYGET_VENV="$SYGET/.venv"
 
 log() { printf '\033[1;36m[start_dev]\033[0m %s\n' "$*"; }
 
@@ -156,25 +161,61 @@ start_cron() {
   done
 }
 
+ensure_syget() {
+  if [ ! -x "$SYGET_VENV/bin/python" ]; then
+    log "Création de l'environnement virtuel SYGET (epdtinjs)…"
+    python3 -m venv "$SYGET_VENV"
+  fi
+  if [ ! -f "$SYGET_VENV/.deps_ok" ] || [ "$SYGET/requirements.txt" -nt "$SYGET_VENV/.deps_ok" ]; then
+    log "Installation des dépendances SYGET…"
+    "$SYGET_VENV/bin/pip" install --quiet --upgrade pip
+    "$SYGET_VENV/bin/pip" install --quiet -r "$SYGET/requirements.txt"
+    touch "$SYGET_VENV/.deps_ok"
+  fi
+  log "Application des migrations SYGET…"
+  (cd "$SYGET" && DJANGO_USE_SQLITE=1 "$SYGET_VENV/bin/python" manage.py migrate --noinput)
+  # Compte de démonstration pour le SSO (INJS_LMD_SSO_USERNAME, défaut admin).
+  (cd "$SYGET" && DJANGO_USE_SQLITE=1 "$SYGET_VENV/bin/python" manage.py shell -c "
+from django.contrib.auth import get_user_model
+U = get_user_model()
+u, _ = U.objects.get_or_create(username='admin', defaults={'is_superuser': True, 'is_staff': True, 'is_active': True})
+u.is_superuser = True; u.is_staff = True; u.is_active = True; u.save()
+print('SYGET admin OK')
+" 2>/dev/null || true)
+}
+
+start_syget() {
+  ensure_syget
+  log "Démarrage de SYGET (epdtinjs) sur http://0.0.0.0:8001 (SSO INJS LMD actif)"
+  cd "$SYGET"
+  exec env DJANGO_USE_SQLITE=1 INJS_LMD_SSO_TRUSTED=1 \
+    ALLOWED_HOSTS="localhost,127.0.0.1,.e2b.app" \
+    DJANGO_ALLOW_IFRAME=1 DJANGO_IFRAME_COOKIES=1 DJANGO_TRUST_PROXY_SSL=1 \
+    "$SYGET_VENV/bin/python" manage.py runserver 0.0.0.0:8001
+}
+
 case "${1:-all}" in
   backend)  start_backend ;;
   frontend) start_frontend ;;
+  syget)    start_syget ;;
   cron)     start_cron ;;
   all)
     ensure_backend
     build_frontend
-    log "Lancement frontend(3000) + backend(8000) + cron"
+    log "Lancement frontend(3000) + backend(8000) + syget(8001) + cron"
     "$0" frontend &
     PID_F=$!
     "$0" backend  &
     PID_B=$!
+    "$0" syget    &
+    PID_S=$!
     "$0" cron     &
     PID_C=$!
-    trap 'kill $PID_F $PID_B $PID_C 2>/dev/null || true' INT TERM EXIT
+    trap 'kill $PID_F $PID_B $PID_S $PID_C 2>/dev/null || true' INT TERM EXIT
     wait -n
     ;;
   *)
-    echo "Usage: $0 [all|frontend|backend|cron]" >&2
+    echo "Usage: $0 [all|frontend|backend|syget|cron]" >&2
     exit 1
     ;;
 esac

@@ -71,6 +71,7 @@ arena/__pycache__/
 backend/db_sandbox.sqlite3
 backend/.requirements-sans-pg.txt
 backend/.venv/
+epdtinjs/.venv/
 qr_badge_mobile/build/
 qr_badge_mobile/.dart_tool/
 

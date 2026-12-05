@@ -2,6 +2,13 @@
 Reverse proxy léger vers l'application SYGET (epdtinjs) pour permettre
 l'affichage natif et interactif d'epdtinjs dans le Hub SYGET d'INJS LMD
 sans appel localhost côté navigateur.
+
+SSO sans fenêtre de connexion : le proxy transmet l'utilisateur INJS LMD
+connecté via l'en-tête ``X-INJS-LMD-USER`` (lu par
+``epdtinjs/config/sso_middleware.py`` quand ``INJS_LMD_SSO_TRUSTED=1``).
+Priorité : utilisateur authentifié de la requête → paramètre ``injs_user``
+posé par le hub React (``SygetHub``) → ``INJS_LMD_SSO_USERNAME`` (défaut
+``admin``). Le paramètre est retiré de la chaîne transmise à SYGET.
 """
 
 from __future__ import annotations
@@ -36,6 +43,31 @@ def _render_pdf_page_png(pdf_bytes: bytes, page_num: int) -> tuple[bytes, int]:
 
 SYGET_UPSTREAM = os.environ.get("SYGET_UPSTREAM_URL", "http://127.0.0.1:8001").rstrip("/")
 PROXY_PREFIX = "/syget-app"
+
+# ── SSO INJS LMD → SYGET (sans fenêtre de connexion) ─────────────────────
+SSO_HEADER = "X-INJS-LMD-USER"
+SSO_QUERY_PARAM = "injs_user"
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9._\-]{1,64}$")
+
+
+def _sso_username(request) -> str:
+    """Nom d'utilisateur INJS LMD à transmettre à SYGET (jamais vide)."""
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "is_authenticated", False):
+        candidat = (getattr(user, "username", "") or "").strip()
+        if _USERNAME_RE.match(candidat):
+            return candidat
+    candidat = (request.GET.get(SSO_QUERY_PARAM) or "").strip()
+    if _USERNAME_RE.match(candidat):
+        return candidat
+    return (os.environ.get("INJS_LMD_SSO_USERNAME", "admin").strip() or "admin")
+
+
+def _strip_sso_params(qs: str) -> str:
+    """Retire les paramètres internes du proxy (SSO, rendu PDF) de la requête."""
+    qs = re.sub(r"(^|&)render_page=[^&]*", "", qs)
+    qs = re.sub(rf"(^|&){SSO_QUERY_PARAM}=[^&]*", "", qs)
+    return qs.strip("&")
 
 _HTML_URL_RE = re.compile(r'(href|src|action)=(["\'])/(?!syget-app/|/)(.*?)(\2)', re.IGNORECASE)
 
@@ -182,7 +214,7 @@ def syget_proxy(request, subpath: str = ""):
         except Exception:
             pass
 
-    qs = re.sub(r"(^|&)render_page=[^&]*", "", qs_raw).strip("&")
+    qs = _strip_sso_params(qs_raw)
     target = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
     if qs:
         target = f"{target}?{qs}"
@@ -195,6 +227,9 @@ def syget_proxy(request, subpath: str = ""):
     headers["Host"] = "127.0.0.1:8001"
     headers["Origin"] = SYGET_UPSTREAM
     headers["Referer"] = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
+    # SSO : l'utilisateur INJS LMD connecté est transmis à SYGET pour
+    # éviter toute fenêtre de connexion dans le hub (menus directs).
+    headers[SSO_HEADER] = _sso_username(request)
 
     body = request.body if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
     # Si le navigateur bloque le cookie csrftoken dans l'iframe, synchroniser depuis csrfmiddlewaretoken

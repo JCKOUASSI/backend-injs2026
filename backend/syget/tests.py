@@ -1,8 +1,10 @@
 import datetime
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from rest_framework.test import APIClient
+
+from syget.proxy_views import _sso_username, _strip_sso_params
 
 from syget.models import (
     SygetFormation,
@@ -144,3 +146,45 @@ class SygetInjsLmdTests(TestCase):
         conflits = self.client.get("/api/syget/seances/conflits/")
         self.assertEqual(conflits.status_code, 200)
         self.assertEqual(conflits.json()["count"], 0)
+
+
+class SygetProxySsoTests(TestCase):
+    """SSO sans fenêtre de connexion : le proxy transmet l'utilisateur INJS LMD."""
+
+    def setUp(self):
+        self.factory = RequestFactory()
+        self.user = User.objects.create_user(username="kouassi", password="Password123!")
+
+    def test_utilisateur_authentifie_prioritaire(self):
+        req = self.factory.get("/syget-app/accueil/?injs_user=autre")
+        req.user = self.user
+        self.assertEqual(_sso_username(req), "kouassi")
+
+    def test_parametre_injs_user_relaye(self):
+        req = self.factory.get("/syget-app/accueil/?injs_user=kouassi")
+        req.user = User.objects.create_user(username="anon", is_active=False)
+        # Anonyme (non authentifié) : le paramètre du hub est relayé.
+        from django.contrib.auth.models import AnonymousUser
+
+        req.user = AnonymousUser()
+        self.assertEqual(_sso_username(req), "kouassi")
+
+    def test_repli_admin_par_defaut(self):
+        from django.contrib.auth.models import AnonymousUser
+
+        req = self.factory.get("/syget-app/accueil/")
+        req.user = AnonymousUser()
+        self.assertEqual(_sso_username(req), "admin")
+
+    def test_parametre_malveillant_ignore(self):
+        from django.contrib.auth.models import AnonymousUser
+
+        req = self.factory.get("/syget-app/accueil/?injs_user=../../etc")
+        req.user = AnonymousUser()
+        self.assertEqual(_sso_username(req), "admin")
+
+    def test_parametres_internes_retires_de_la_requete(self):
+        self.assertEqual(_strip_sso_params("injs_user=kouassi&tab=1"), "tab=1")
+        self.assertEqual(_strip_sso_params("tab=1&injs_user=kouassi"), "tab=1")
+        self.assertEqual(_strip_sso_params("render_page=2&tab=1"), "tab=1")
+        self.assertEqual(_strip_sso_params("injs_user=kouassi"), "")

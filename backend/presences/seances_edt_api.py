@@ -38,6 +38,21 @@ from .models import Pointage
 from .views import _require_mobile_device_id, _resolve_authenticated_personne
 
 
+def _notifier_syget(affectation, etat_pointage, date):
+    """Pont SYGET↔Présences QR (best-effort) : propage l'état de pointage.
+
+    Ne fait rien pour les séances legacy (non miroir SYGET) et ne lève jamais
+    d'exception : le badgeage Présences QR reste prioritaire.
+    """
+    try:
+        from syget.presences_bridge import notifier_pointage_depuis_affectation
+
+        nb = Pointage.objects.filter(seance_edt=affectation, date_journee=date).count()
+        notifier_pointage_depuis_affectation(affectation, etat_pointage, nb)
+    except Exception:  # noqa: BLE001 — pont best-effort, jamais bloquant
+        pass
+
+
 def _date(request):
     brut = (request.query_params.get('date') or '').strip()
     if not brut:
@@ -209,6 +224,31 @@ def seances_du_jour(request):
     return Response(service.seances_du_jour(request.user, date))
 
 
+@extend_schema(responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT})
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, ExigePermission.pour('presences.emargement.consulter')])
+def syget_publiees_api(request):
+    """Séances SYGET publiées consommables par Présences QR (lecture seule).
+
+    `GET /api/presences/seances-edt/syget-publiees/?date=JJJJ-MM-JJ` —
+    expose le pont SYGET↔Présences QR : les séances publiées dans SYGET
+    (registre ``SeancePublicationRegistry``) que le hub Présences QR peut
+    badger. Sans ``date``, toutes les séances publiées (plafond 500).
+    """
+    from syget.presences_bridge import lister_seances_publiees_pour_presences
+
+    brut = (request.query_params.get('date') or '').strip()
+    if brut:
+        try:
+            annee, mois, jour = (int(x) for x in brut.split('-'))
+            _date_cls(annee, mois, jour)
+        except (TypeError, ValueError):
+            return Response({'detail': 'Paramètre « date » invalide (JJJJ-MM-JJ attendu).'},
+                            status=400)
+    seances = lister_seances_publiees_pour_presences(brut or None)
+    return Response({'count': len(seances), 'seances': seances})
+
+
 @extend_schema(request=None, responses={200: QrSeanceReponseSerializer, 400: SeanceEdtDetailErreurSerializer, 403: SeanceEdtDetailErreurSerializer, 404: SeanceEdtDetailErreurSerializer})
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated, ExigePermission.pour('presences.qr.generer')])
@@ -308,6 +348,8 @@ def scan_seance(request):
     if erreur:
         return Response(service.normaliser_erreur(
             erreur, type_personne=type_str), status=400)
+    # Pont SYGET↔Présences QR : la séance miroir SYGET passe en cours.
+    _notifier_syget(affectation, 'OUVERTE_EN_COURS', date)
     return Response({
         'action': action,
         'canal': 'EDT_LMD',
@@ -419,6 +461,8 @@ def emargement_seance(request, pk):
         journal = service.emarger(request, affectation, date, entries, motif_global=motif_global)
     except service.ErreurEmargement as exc:
         return _erreur(exc)
+    # Pont SYGET↔Présences QR : l'émargement verrouille la séance SYGET.
+    _notifier_syget(affectation, 'DEJA_POINTEE', date)
     return Response({'detail': f'{len(journal)} ligne(s) d’émargement enregistrée(s).',
                      'journal': journal}, status=201)
 
@@ -485,6 +529,8 @@ def autoclore_seance(request, pk):
     if err:
         return Response(err, status=400)
     resultat = service.auto_clore(request, affectation, date)
+    # Pont SYGET↔Présences QR : la clôture clôture aussi la séance SYGET.
+    _notifier_syget(affectation, 'CLOTUREE', date)
     return Response(resultat)
 
 
