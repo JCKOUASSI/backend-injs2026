@@ -6,7 +6,7 @@
  * `templates/home/index.html` et de la page Paramétrage, journal d'audit de
  * l'export `Audit-SYGET/export_menus_syget/menus_syget_injs.json`), ni
  * **inventer** une destination qui n'existe pas côté epdtinjs (404/302 dans
- * l'iframe, ou ancre `#pane-*` absente du code).
+ * l'iframe, ou doublon d'une page déjà servie par un onglet interne).
  *
  * Chaque destination est vérifiée trois fois :
  * 1. l'onglet ouvre bien la page SYGET proxifiée attendue ;

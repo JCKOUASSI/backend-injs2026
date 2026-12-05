@@ -3,7 +3,7 @@ from django.urls import path, include
 from django.contrib.auth import views as auth_views
 from django.shortcuts import redirect
 
-from config.views import HomeView
+from config.views import AdministrationDashboardView, HomeView
 from config.livrables_views import LivrableDownloadView, LivrablesIndexView
 from config.api_views import FormationSeancesAPIView, FormationsListAPIView, OpenAPISchemaView, SeanceDetailAPIView
 
@@ -22,6 +22,10 @@ urlpatterns = [
     path("accueil/", HomeView.as_view(), name="home"),
     path("livrables/", LivrablesIndexView.as_view(), name="livrables_index"),
     path("livrables/telecharger/<slug:slug>/", LivrableDownloadView.as_view(), name="livrable_download"),
+    # Le tableau de bord métier précède l'admin Django : `/admin/` ouvre la
+    # fenêtre « Administration » du hub SYGET (volumétrie + accès « Gérer »),
+    # les URL de modèle restent servies par `admin.site.urls`.
+    path("admin/", AdministrationDashboardView.as_view(), name="admin_dashboard"),
     path("admin/", admin.site.urls),
     path("login/", auth_views.LoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),

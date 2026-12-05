@@ -17,9 +17,10 @@ import { useAuth } from '../../context/AuthContext'
  *
  * Volontairement exclus, avec la raison vérifiée côté epdtinjs :
  * - `/referentiels/types/` : 302 vers `/parametrage/` — pas une page propre ;
- * - `/parametrage/#pane-parametres|lieux|referentiels|modules` : les 4 onglets
- *   décrits par l'export d'audit n'existent pas dans le code actuel (aucune ancre
- *   `id="pane-*"`, aucun JS sur `location.hash`) — ce seraient des liens morts ;
+ * - `/parametrage/#pane-parametres|lieux|referentiels|modules` : ces 4 onglets
+ *   existent désormais **dans** la fenêtre Paramétrage (barre de pills + JS,
+ *   ancres `#pane-*` et ancres de sections supportées) — en faire des entrées
+ *   de menu distinctes reviendrait à dupliquer la même page ;
  * - `/referentiels/specialites/`, `/referentiels/grades/`, `/groupes/` : 404
  *   (formulaires `parametrage/<x>/create/` ou routes exigeant un identifiant) ;
  * - `/auditeurs/import/rapport/` : 302 vers `/auditeurs/` ;
