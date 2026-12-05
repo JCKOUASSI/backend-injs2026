@@ -308,6 +308,10 @@ export const ARBORESCENCE = [
   },
 
   // ------------------------------------------------------------------ SYGET
+  // Section alignée sur les 7 modules exacts de la barre latérale SYGET-INJS
+  // (captures de référence). Chaque module ouvre le hub ; ses sous-vues
+  // embarquent les fenêtres SYGET réelles (proxy SSO) ou, quand INJS LMD est
+  // propriétaire de la donnée, des panneaux natifs (registre Interop, Outbox).
   {
     id: 'syget',
     libelle: 'SYGET',
@@ -318,8 +322,7 @@ export const ARBORESCENCE = [
       {
         id: 'syget.accueil',
         libelle: 'Accueil',
-        description: 'Tableau de bord SYGET, indicateurs et accès rapides',
-        // Icône de la navigation SYGET d'origine (export d'audit, ordre 1).
+        description: 'Tableau de bord SYGET : KPIs, formations récentes, accès rapides, livrables',
         icone: 'bi-house-door',
         chemin: '/syget',
         droit: {
@@ -330,7 +333,7 @@ export const ARBORESCENCE = [
       {
         id: 'syget.formations',
         libelle: 'Formations',
-        description: 'Formations, groupes, planning des séances et chevauchements',
+        description: 'Programme & formations, groupes pédagogiques, planning des séances, chevauchements & audit',
         icone: 'bi-journal-bookmark',
         chemin: '/syget/formations',
         droit: {
@@ -339,83 +342,31 @@ export const ARBORESCENCE = [
         },
       },
       {
-        // epdtinjs : `seances:chevauchements`, relié depuis l'accueil et la
-        // liste des formations sous `{% if perms.seances.view_seance %}`.
-        id: 'syget.chevauchements',
-        libelle: 'Chevauchements de salles',
-        description: 'Détection des conflits de salles et de créneaux du planning SYGET',
-        icone: 'bi-exclamation-octagon',
-        chemin: '/syget/chevauchements',
-        droit: {
-          curp: ['edt.creneau.consulter', 'edt.conflit.resoudre'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // epdtinjs : `seances:audit_list` — « Journal d'audit du planning » dans
-        // l'export d'audit des menus SYGET, sous `{% perms.seances.view_planningauditlog %}`.
-        id: 'syget.audit',
-        libelle: 'Journal d\'audit du planning',
-        description: 'Historique SYGET des générations, exports et modifications du planning',
-        icone: 'bi-clock-history',
-        chemin: '/syget/audit',
-        droit: {
-          curp: ['edt.creneau.consulter', 'administration.journal.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
         id: 'syget.auditeurs',
-        libelle: 'Étudiants',
-        description: 'Répertoire des étudiants inscrits et affectations groupes',
+        libelle: 'Auditeurs',
+        description: 'Répertoire des auditeurs inscrits et import Excel (fenêtres SYGET)',
         icone: 'bi-people',
-        chemin: '/syget/etudiants',
+        chemin: '/syget/auditeurs',
         droit: {
           curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // epdtinjs : `auditeurs:import`, relié depuis l'accueil et la liste des
-        // étudiants sous `{% if perms.auditeurs.add_auditeur %}` (écriture).
-        id: 'syget.import_etudiants',
-        libelle: 'Importer des étudiants',
-        description: 'Import en masse des étudiants SYGET (fichier) et rapport de contrôle',
-        icone: 'bi-file-earmark-arrow-up',
-        chemin: '/syget/import-etudiants',
-        droit: {
-          curp: ['edt.emploi_du_temps.generer'],
           legacy: [['web', 'operationnel']],
         },
       },
       {
         id: 'syget.formateurs',
-        libelle: 'Enseignants',
-        description: 'Référentiel enseignants, spécialités et affectations',
+        libelle: 'Formateurs',
+        description: 'Référentiel global des formateurs, spécialités et import Excel (fenêtres SYGET)',
         icone: 'bi-person-badge',
-        chemin: '/syget/enseignants',
+        chemin: '/syget/formateurs',
         droit: {
           curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // epdtinjs : `formations:formateurs_import_page`, relié depuis l'accueil
-        // et la liste des enseignants sous `{% if perms.formations.add_formateur %}`.
-        id: 'syget.import_enseignants',
-        libelle: 'Importer des enseignants',
-        description: 'Import en masse des enseignants SYGET (fichier) et rapport de contrôle',
-        icone: 'bi-person-plus',
-        chemin: '/syget/import-enseignants',
-        droit: {
-          curp: ['edt.emploi_du_temps.generer'],
           legacy: [['web', 'operationnel']],
         },
       },
       {
         id: 'syget.parametrage',
         libelle: 'Paramétrage',
-        description: 'Paramètres planning, sites/bâtiments/salles, grades, vagues et modules',
+        description: '4 onglets SYGET (paramètres, lieux, référentiels, modules), référentiels INJS-LMD, synchronisation',
         icone: 'bi-sliders',
         chemin: '/syget/parametrage',
         droit: {
@@ -424,51 +375,9 @@ export const ARBORESCENCE = [
         },
       },
       {
-        // epdtinjs : `referentiels:module_list`, relié depuis la page Paramétrage
-        // sous `{% if perms.referentiels.view_module %}`.
-        id: 'syget.modules',
-        libelle: 'Modules',
-        description: 'Référentiel des modules SYGET rattachés au paramétrage',
-        icone: 'bi-diagram-3',
-        chemin: '/syget/modules',
-        droit: {
-          curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // epdtinjs : `injs_lmd:referentiel_dashboard`, relié depuis Paramétrage.
-        // C'est le point d'entrée du référentiel INJS-LMD reçu par SYGET
-        // (interopérabilité dans le sens INJS LMD -> SYGET).
-        id: 'syget.referentiel_injs',
-        libelle: 'Référentiels INJS-LMD',
-        description: 'Référentiels INJS-LMD & géofence reçus par SYGET (filères, UEs, salles)',
-        icone: 'bi-diagram-2',
-        chemin: '/syget/referentiel-injs',
-        droit: {
-          curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        // epdtinjs : `injs_lmd:sync_dashboard`, relié depuis Paramétrage et le
-        // tableau de bord référentiel. C'est le pendant SYGET du pont Présences
-        // QR (séances publiées -> registres, notifications de pointage retour).
-        id: 'syget.synchronisation',
-        libelle: 'Synchronisation Présences QR',
-        description: 'Suivi des échanges SYGET ↔ Présences QR : séances, outbox et acquittements',
-        icone: 'bi-arrow-left-right',
-        chemin: '/syget/synchronisation',
-        droit: {
-          curp: ['edt.creneau.consulter', 'presences.emargement.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
         id: 'syget.simulation',
         libelle: 'Simulation',
-        description: 'Simulateur de dimensionnement, capacité et faisabilité',
-        // Icône de la navigation SYGET d'origine (export d'audit, ordre 6).
+        description: 'Simulateur de dimensionnement SYGET et diagnostic de faisabilité',
         icone: 'bi-calculator',
         chemin: '/syget/simulation',
         droit: {
@@ -479,22 +388,11 @@ export const ARBORESCENCE = [
       {
         id: 'syget.administration',
         libelle: 'Administration',
-        description: 'Administration SYGET, rôles RBAC, interop et Outbox Présences QR',
+        description: 'Volumétrie SYGET, registre Interop des séances publiées, file Outbox Présences QR',
         icone: 'bi-shield-lock',
         chemin: '/syget/administration',
         droit: {
-          curp: ['edt.creneau.consulter'],
-          legacy: [['web', 'operationnel']],
-        },
-      },
-      {
-        id: 'syget.livrables',
-        libelle: 'Livrables',
-        description: 'Centre de téléchargement des livrables SYGET (PDF, exports)',
-        icone: 'bi-cloud-arrow-down',
-        chemin: '/syget/livrables',
-        droit: {
-          curp: ['edt.creneau.consulter'],
+          curp: ['edt.creneau.consulter', 'administration.journal.consulter'],
           legacy: [['web', 'operationnel']],
         },
       },
