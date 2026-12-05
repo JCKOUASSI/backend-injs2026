@@ -157,6 +157,7 @@ MIDDLEWARE = [
     "config.sso_middleware.InjsLmdSsoMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "shared.middleware.NoStoreHtmlMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
