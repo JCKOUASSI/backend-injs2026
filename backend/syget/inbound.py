@@ -37,6 +37,7 @@ import urllib.request
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from uuid import UUID
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 
@@ -276,7 +277,7 @@ def lister_seances_syget_distantes(date_iso: Optional[str] = None) -> List[Dict[
 
 
 def _transport_urllib(
-    methode: str, url: str, entetes: Dict[str, str], corps: Optional[bytes] = None
+    methode: str, url: str, entetes: Dict[str, str], corps: Optional[bytes] = None, delai: float = 30
 ) -> Tuple[int, Any, bytes]:
     """Transport HTTP par défaut (aucune redirection suivie)."""
     schema = urllib.parse.urlsplit(url).scheme.lower()
@@ -294,13 +295,24 @@ def _transport_urllib(
     requete = urllib.request.Request(url, data=corps, headers=entetes, method=methode)
     opener = urllib.request.build_opener(_SansRedirection)
     try:
-        with opener.open(requete, timeout=30) as reponse:  # noqa: S310
+        with opener.open(requete, timeout=delai) as reponse:  # noqa: S310
             return reponse.status, reponse.headers, reponse.read()
     except urllib.error.HTTPError as exc:
         try:
             return exc.code, exc.headers, exc.read()
         finally:
             exc.close()
+
+
+# Délai court pour les appels sortants déclenchés pendant un badgeage : SYGET ne
+# doit jamais ralentir ni bloquer un scan Présences QR.
+DELAI_APPEL_SORTANT = float(os.environ.get("SYGET_OUTBOUND_TIMEOUT", "8") or 8)
+
+
+def _transport_sortant(
+    methode: str, url: str, entetes: Dict[str, str], corps: Optional[bytes] = None
+) -> Tuple[int, Any, bytes]:
+    return _transport_urllib(methode, url, entetes, corps, delai=DELAI_APPEL_SORTANT)
 
 
 def _cookies_depuis_entetes(entetes: Any) -> Dict[str, str]:
@@ -353,6 +365,18 @@ def signature_valide(corps: bytes, entete_signature: str, secret: str) -> bool:
     return hmac.compare_digest(attendue, valeur.strip().lower())
 
 
+def _cible_syget(base_url: Optional[str] = None, utilisateur: Optional[str] = None) -> Tuple[str, str]:
+    """Résout l'instance SYGET (epdtinjs) à appeler et l'utilisateur SSO."""
+    base = (
+        base_url
+        or os.environ.get("SYGET_UPSTREAM_URL")
+        or getattr(settings, "SYGET_UPSTREAM_URL", "")
+        or "http://127.0.0.1:8001"
+    ).rstrip("/")
+    compte = utilisateur or os.environ.get("INJS_LMD_SSO_USERNAME", "").strip() or "admin"
+    return base, compte
+
+
 def tirer_evenements_syget(
     *,
     base_url: Optional[str] = None,
@@ -367,15 +391,7 @@ def tirer_evenements_syget(
     externe à gérer. Chaque événement intégré (ou déjà connu) est acquitté côté
     SYGET pour ne pas être rejoué.
     """
-    base = (
-        base_url
-        or os.environ.get("SYGET_UPSTREAM_URL")
-        or getattr(settings, "SYGET_UPSTREAM_URL", "")
-        or "http://127.0.0.1:8001"
-    ).rstrip("/")
-    utilisateur = (
-        utilisateur or os.environ.get("INJS_LMD_SSO_USERNAME", "").strip() or "admin"
-    )
+    base, utilisateur = _cible_syget(base_url, utilisateur)
     envoyer = transport or _transport_urllib
 
     curseur = SygetInboundEvent.objects.exclude(source_event_id__isnull=True).aggregate(
@@ -516,3 +532,85 @@ def _acquitter_evenement(
         logger.debug("SYGET pull : échec de transport sur l'acquittement", exc_info=True)
         return False
     return 200 <= statut < 300
+
+
+# ----------------------------------------------------------------- sens aller HTTP
+
+CHEMIN_NOTIFIER_POINTAGE = "/api/interop/seances/{seance_uuid}/notifier-pointage/"
+
+
+def notifier_pointage_vers_syget(
+    seance_uuid: Any,
+    etat_pointage: str,
+    nb_pointages: int = 0,
+    *,
+    base_url: Optional[str] = None,
+    utilisateur: Optional[str] = None,
+    transport: Optional[TransportCallable] = None,
+) -> Dict[str, Any]:
+    """Notifie l'application SYGET (epdtinjs) d'un pointage saisi dans INJS LMD.
+
+    Contrat cible : ``POST /api/interop/seances/<uuid>/notifier-pointage/`` avec
+    ``{"etat_pointage": …, "nb_pointages": …}`` — SYGET verrouille alors la
+    séance (``OUVERTE_EN_COURS``, ``DEJA_POINTEE``, ``CLOTUREE``).
+
+    **Best-effort** : aucune exception ne remonte (le badgeage Présences QR ne
+    doit jamais être bloqué par SYGET) ; le résultat porte ``ok`` et, le cas
+    échéant, ``statut_http`` / ``detail``.
+    """
+    uuid_texte = str(seance_uuid or "").strip()
+    if not uuid_texte:
+        return {"ok": False, "detail": "Séance SYGET inconnue (uuid absent)."}
+
+    base, compte = _cible_syget(base_url, utilisateur)
+    envoyer = transport or _transport_sortant
+    url = f"{base}{CHEMIN_NOTIFIER_POINTAGE.format(seance_uuid=uuid_texte)}"
+
+    # Écriture protégée par CSRF côté SYGET : ouvrir une session pour obtenir le
+    # jeton (les cookies sont Secure, donc relevés à la main puis rejoués).
+    cookies: Dict[str, str] = {}
+    try:
+        _, entetes_session, _ = envoyer("GET", f"{base}{CHEMIN_SESSION}", {"X-INJS-LMD-USER": compte}, None)
+        cookies = _cookies_depuis_entetes(entetes_session)
+    except Exception:  # noqa: BLE001 — best-effort
+        logger.debug("SYGET sortant : session CSRF indisponible", exc_info=True)
+
+    corps = json.dumps(
+        {"etat_pointage": str(etat_pointage or "").strip().upper(), "nb_pointages": int(nb_pointages or 0)},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    entetes = {
+        "Content-Type": "application/json",
+        "X-INJS-LMD-USER": compte,
+        "Origin": base,
+        "Referer": url,
+    }
+    if cookies:
+        entetes["Cookie"] = _en_tete_cookie(cookies)
+    if cookies.get("csrftoken"):
+        entetes["X-CSRFToken"] = cookies["csrftoken"]
+
+    try:
+        statut, _, reponse = envoyer("POST", url, entetes, corps)
+    except Exception as exc:  # noqa: BLE001 — best-effort
+        logger.warning("SYGET sortant : notification impossible pour %s (%s)", uuid_texte, type(exc).__name__)
+        return {"ok": False, "seance_uuid": uuid_texte, "detail": f"SYGET injoignable ({type(exc).__name__})."}
+
+    detail = ""
+    try:
+        detail = json.loads((reponse or b"{}").decode("utf-8")).get("detail", "")
+    except (UnicodeDecodeError, ValueError, AttributeError):
+        detail = ""
+    ok = 200 <= statut < 300
+    if not ok:
+        logger.warning(
+            "SYGET sortant : notification refusée pour %s (HTTP %s) %s", uuid_texte, statut, detail
+        )
+    return {
+        "ok": ok,
+        "seance_uuid": uuid_texte,
+        "etat_pointage": str(etat_pointage or "").strip().upper(),
+        "nb_pointages": int(nb_pointages or 0),
+        "statut_http": statut,
+        "detail": detail,
+    }

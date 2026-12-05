@@ -18,6 +18,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+from django.core.exceptions import ValidationError
+
 from syget.models import SeancePublicationRegistry
 from syget.services import construire_payload_seance, notifier_pointage
 
@@ -81,6 +83,32 @@ def registre_pour_affectation(affectation) -> Optional[SeancePublicationRegistry
     return None
 
 
+def seance_syget_distante_depuis_affectation(affectation) -> Optional[str]:
+    """UUID d'une séance SYGET (epdtinjs) connue par le sens retour, si elle correspond.
+
+    Une affectation EDT miroir porte ``cle_occurrence_v2`` = ``SYGET-<uuid>``
+    (ou une ``cle_logique`` du registre). Quand la séance vient de l'application
+    SYGET distante — et non du registre local — c'est cette dernière qu'il faut
+    prévenir du pointage.
+    """
+    from syget.models import SygetInboundEvent
+
+    cle = (getattr(affectation, "cle_occurrence_v2", "") or "").strip()
+    if not cle:
+        return None
+    candidats = []
+    if cle.upper().startswith("SYGET-"):
+        candidats.append(cle[len("SYGET-"):].strip())
+    candidats.append(cle)
+    for candidat in candidats:
+        try:
+            if SygetInboundEvent.objects.filter(seance_uuid=candidat).exists():
+                return str(candidat)
+        except (TypeError, ValueError, ValidationError):
+            continue  # clé non UUID : ce n'est pas une séance SYGET distante
+    return None
+
+
 def notifier_pointage_depuis_affectation(
     affectation,
     etat_pointage: str,
@@ -88,21 +116,44 @@ def notifier_pointage_depuis_affectation(
 ) -> Optional[Dict[str, Any]]:
     """Notifie SYGET d'un pointage Présences QR sur une séance miroir SYGET.
 
+    Deux destinataires possibles, non exclusifs :
+    - le registre local ``SeancePublicationRegistry`` (séances SYGET gérées dans
+      INJS LMD) ;
+    - l'application SYGET distante (epdtinjs) quand la séance vient du sens
+      retour : ``POST /api/interop/seances/<uuid>/notifier-pointage/``.
+
     Best-effort : renvoie ``None`` (sans erreur) quand l'affectation n'est pas
     rattachée à SYGET ou quand la notification échoue — le badgeage Présences
     QR ne doit jamais être bloqué par le pont SYGET.
     """
+    resultat: Optional[Dict[str, Any]] = None
     try:
         reg = registre_pour_affectation(affectation)
-        if reg is None:
-            return None
-        return notifier_pointage(
-            reg, etat_pointage=etat_pointage, nb_pointages=nb_pointages
-        )
+        if reg is not None:
+            resultat = notifier_pointage(
+                reg, etat_pointage=etat_pointage, nb_pointages=nb_pointages
+            )
     except Exception:  # noqa: BLE001 — pont best-effort, jamais bloquant
         logger.warning(
-            "Pont SYGET↔Présences : notification ignorée pour l'affectation %s",
+            "Pont SYGET↔Présences : notification locale ignorée pour l'affectation %s",
             getattr(affectation, "pk", "?"),
             exc_info=True,
         )
-        return None
+
+    try:
+        uuid_distant = seance_syget_distante_depuis_affectation(affectation)
+        if uuid_distant:
+            from syget.inbound import notifier_pointage_vers_syget
+
+            distant = notifier_pointage_vers_syget(uuid_distant, etat_pointage, nb_pointages)
+            if resultat is None:
+                resultat = distant
+            else:
+                resultat = dict(resultat, notification_syget_distante=distant)
+    except Exception:  # noqa: BLE001 — pont best-effort, jamais bloquant
+        logger.warning(
+            "Pont SYGET↔Présences : notification distante ignorée pour l'affectation %s",
+            getattr(affectation, "pk", "?"),
+            exc_info=True,
+        )
+    return resultat

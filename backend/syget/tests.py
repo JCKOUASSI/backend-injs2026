@@ -12,9 +12,13 @@ from syget.inbound import (
     _signature_webhook,
     ingester_evenement_syget,
     lister_seances_syget_distantes,
+    notifier_pointage_vers_syget,
     tirer_evenements_syget,
 )
-from syget.presences_bridge import lister_seances_publiees_pour_presences
+from syget.presences_bridge import (
+    lister_seances_publiees_pour_presences,
+    notifier_pointage_depuis_affectation,
+)
 from syget.proxy_views import (
     _EMBED_HIDE_NAV_CSS,
     _csrf_relaye,
@@ -514,3 +518,121 @@ class SygetSensRetourTests(TestCase):
         registre.refresh_from_db()
         self.assertEqual(registre.statut, SeancePublicationRegistry.Statut.PUBLIEE)
         self.assertTrue(registre.verrouillee)
+
+
+class SygetNotificationSortanteTests(TestCase):
+    """Sens aller HTTP : un pointage INJS LMD doit prévenir l'application SYGET."""
+
+    UUID = "8c60c304-8bfe-41ea-8238-25ae07224a79"
+
+    def _transport(self, journal, statut=200, reponse=None):
+        def transport(methode, url, entetes, corps=None):
+            journal.append((methode, url, dict(entetes), corps))
+            return statut, {"Set-Cookie": ["csrftoken=jeton-sortant; Path=/"]}, (
+                reponse if reponse is not None else b'{"seance_uuid": "x", "etat_pointage": "OUVERTE_EN_COURS"}'
+            )
+        return transport
+
+    def test_notifier_pointage_respecte_le_contrat_syget(self):
+        journal = []
+        resultat = notifier_pointage_vers_syget(
+            self.UUID, "OUVERTE_EN_COURS", 3, base_url="http://127.0.0.1:8001",
+            utilisateur="admin", transport=self._transport(journal),
+        )
+        self.assertTrue(resultat["ok"], resultat)
+        self.assertEqual(resultat["statut_http"], 200)
+
+        self.assertEqual([c[0] for c in journal], ["GET", "POST"])
+        methode, url, entetes, corps = journal[1]
+        self.assertEqual(url, f"http://127.0.0.1:8001/api/interop/seances/{self.UUID}/notifier-pointage/")
+        self.assertEqual(json.loads(corps), {"etat_pointage": "OUVERTE_EN_COURS", "nb_pointages": 3})
+        self.assertEqual(entetes["X-CSRFToken"], "jeton-sortant")
+        self.assertEqual(entetes["X-INJS-LMD-USER"], "admin")
+        self.assertIn("csrftoken=jeton-sortant", entetes["Cookie"])
+        self.assertEqual(entetes["Origin"], "http://127.0.0.1:8001")
+
+    def test_notifier_pointage_tolerant_si_syget_refuse(self):
+        journal = []
+        resultat = notifier_pointage_vers_syget(
+            self.UUID, "CLOTUREE", 0, base_url="http://127.0.0.1:8001",
+            transport=self._transport(journal, statut=404, reponse=b'{"detail": "S\xc3\xa9ance introuvable."}'),
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertEqual(resultat["statut_http"], 404)
+        self.assertIn("introuvable", resultat["detail"])
+
+    def test_notifier_pointage_tolerant_si_syget_injoignable(self):
+        def transport_en_panne(methode, url, entetes, corps=None):
+            raise OSError("connexion refusée")
+
+        resultat = notifier_pointage_vers_syget(
+            self.UUID, "DEJA_POINTEE", 2, base_url="http://127.0.0.1:8001",
+            transport=transport_en_panne,
+        )
+        self.assertFalse(resultat["ok"])
+        self.assertIn("injoignable", resultat["detail"])
+
+    def test_notifier_pointage_sans_uuid_ne_fait_rien(self):
+        resultat = notifier_pointage_vers_syget("", "CLOTUREE", 0)
+        self.assertFalse(resultat["ok"])
+
+    def test_pont_presences_notifie_la_seance_syget_distante(self):
+        ingester_evenement_syget(
+            event_type="SEANCE_PUBLIEE",
+            payload=_payload_seance_distante(seance_uuid=self.UUID),
+            idempotency_key="syget:pont-1",
+            canal=SygetInboundEvent.Canal.PULL,
+            source_event_id=42,
+        )
+
+        class AffectationMiroir:
+            pk = 7
+            cle_occurrence_v2 = f"SYGET-{SygetNotificationSortanteTests.UUID}"
+
+        appels = []
+        with mock.patch(
+            "syget.inbound.notifier_pointage_vers_syget",
+            side_effect=lambda *a, **k: appels.append((a, k)) or {"ok": True},
+        ):
+            resultat = notifier_pointage_depuis_affectation(
+                AffectationMiroir(), "OUVERTE_EN_COURS", 5
+            )
+        self.assertEqual(len(appels), 1)
+        self.assertEqual(appels[0][0], (self.UUID, "OUVERTE_EN_COURS", 5))
+        self.assertTrue(resultat["ok"])
+
+    def test_pont_presences_ignore_une_cle_sans_seance_syget(self):
+        class AffectationLegacy:
+            pk = 9
+            cle_occurrence_v2 = "EDT-2026-12-05-123"
+
+        with mock.patch("syget.inbound.notifier_pointage_vers_syget") as espion:
+            resultat = notifier_pointage_depuis_affectation(AffectationLegacy(), "CLOTUREE", 1)
+        espion.assert_not_called()
+        self.assertIsNone(resultat)
+
+
+class SygetPullConfigurationTests(TestCase):
+    """Le pull doit fonctionner sans paramètre (réglage par défaut)."""
+
+    def test_pull_sans_base_url_utilise_le_reglage_par_defaut(self):
+        journal = []
+
+        def transport(methode, url, entetes, corps=None):
+            journal.append(url)
+            return 200, {}, b'{"count": 0, "evenements": []}'
+
+        bilan = tirer_evenements_syget(transport=transport)
+        self.assertEqual(bilan["erreur"], "")
+        self.assertTrue(journal[0].startswith("http://127.0.0.1:8001/api/interop/evenements/"), journal[0])
+
+    def test_pull_sans_base_url_respecte_syget_upstream_url(self):
+        journal = []
+
+        def transport(methode, url, entetes, corps=None):
+            journal.append(url)
+            return 200, {}, b'{"count": 0, "evenements": []}'
+
+        with mock.patch.dict(os.environ, {"SYGET_UPSTREAM_URL": "http://syget.interne:9001/"}):
+            tirer_evenements_syget(transport=transport)
+        self.assertTrue(journal[0].startswith("http://syget.interne:9001/api/interop/evenements/"), journal[0])
