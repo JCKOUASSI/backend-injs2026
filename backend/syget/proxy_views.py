@@ -63,6 +63,20 @@ def _sso_username(request) -> str:
     return (os.environ.get("INJS_LMD_SSO_USERNAME", "admin").strip() or "admin")
 
 
+def _csrf_relaye(request, cookie_hdr: str) -> str:
+    """Jeton CSRF à relayer vers SYGET : en-tête du navigateur, sinon le cookie.
+
+    Sans ce relais, les écritures (POST/AJAX) faites depuis l'iframe SYGET
+    échouent en 403 « Jeton ou origine CSRF invalide » : SYGET serait en
+    lecture seule dans INJS LMD.
+    """
+    jeton = (request.META.get("HTTP_X_CSRFTOKEN") or "").strip()
+    if jeton:
+        return jeton
+    dans_cookie = re.search(r"csrftoken=([^;]+)", cookie_hdr or "")
+    return dans_cookie.group(1).strip() if dans_cookie else ""
+
+
 def _strip_sso_params(qs: str) -> str:
     """Retire les paramètres internes du proxy (SSO, rendu PDF) de la requête."""
     qs = re.sub(r"(^|&)render_page=[^&]*", "", qs)
@@ -239,6 +253,14 @@ def syget_proxy(request, subpath: str = ""):
     # SSO : l'utilisateur INJS LMD connecté est transmis à SYGET pour
     # éviter toute fenêtre de connexion dans le hub (menus directs).
     headers[SSO_HEADER] = _sso_username(request)
+
+    # CSRF : relayer l'en-tête du navigateur (X-CSRFToken) — sinon le déduire du
+    # cookie csrftoken — pour que les écritures passent dans l'iframe. Sans cela,
+    # SYGET restait en lecture seule côté INJS LMD (403 « Jeton ou origine CSRF
+    # invalide ») sur les requêtes JSON/AJAX.
+    csrf_entete = _csrf_relaye(request, headers.get("Cookie", ""))
+    if csrf_entete:
+        headers["X-CSRFToken"] = csrf_entete
 
     body = request.body if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
     # Si le navigateur bloque le cookie csrftoken dans l'iframe, synchroniser depuis csrfmiddlewaretoken

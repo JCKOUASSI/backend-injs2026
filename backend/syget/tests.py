@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 
 from syget.proxy_views import (
     _EMBED_HIDE_NAV_CSS,
+    _csrf_relaye,
     _sso_username,
     _strip_sso_params,
 )
@@ -213,3 +214,28 @@ class SygetProxySsoTests(TestCase):
         ):
             self.assertIn(selecteur, _EMBED_HIDE_NAV_CSS, selecteur)
         self.assertIn("display: none !important", _EMBED_HIDE_NAV_CSS)
+
+    def test_csrf_en_tete_relaye_vers_syget(self):
+        """Les écritures doivent passer : l'en-tête X-CSRFToken est relayé."""
+        req = self.factory.post(
+            "/syget-app/api/interop/outbox/livrer/",
+            data="{}",
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN="jeton-entete",
+        )
+        self.assertEqual(_csrf_relaye(req, "sessionid=abc"), "jeton-entete")
+
+    def test_csrf_deduit_du_cookie_si_aucun_en_tete(self):
+        req = self.factory.post(
+            "/syget-app/api/interop/outbox/livrer/",
+            data="{}",
+            content_type="application/json",
+        )
+        self.assertEqual(
+            _csrf_relaye(req, "csrftoken=jeton-cookie; sessionid=abc"),
+            "jeton-cookie",
+        )
+
+    def test_csrf_vide_sans_jeton(self):
+        req = self.factory.get("/syget-app/accueil/")
+        self.assertEqual(_csrf_relaye(req, "sessionid=abc"), "")
