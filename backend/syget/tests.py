@@ -4,7 +4,11 @@ from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 from rest_framework.test import APIClient
 
-from syget.proxy_views import _sso_username, _strip_sso_params
+from syget.proxy_views import (
+    _EMBED_HIDE_NAV_CSS,
+    _sso_username,
+    _strip_sso_params,
+)
 
 from syget.models import (
     SygetFormation,
@@ -188,3 +192,24 @@ class SygetProxySsoTests(TestCase):
         self.assertEqual(_strip_sso_params("tab=1&injs_user=kouassi"), "tab=1")
         self.assertEqual(_strip_sso_params("render_page=2&tab=1"), "tab=1")
         self.assertEqual(_strip_sso_params("injs_user=kouassi"), "")
+
+    def test_aucune_navbar_dans_les_fenetres_embarquees(self):
+        """Les fenêtres SYGET ne montrent aucune barre de navigation."""
+        for selecteur in (
+            ".app-sidebar",
+            ".main-topbar",
+            ".mobile-topbar",
+            ".topbar-title",
+            ".sidebar-footer",
+            ".brand",
+            "#nav-sidebar",
+            "#toggle-nav-sidebar",
+            # Chrome de l'administration Django embarquée.
+            "#header",
+            "#header-inner",
+            "#branding",
+            "#user-tools",
+            ".breadcrumbs",
+        ):
+            self.assertIn(selecteur, _EMBED_HIDE_NAV_CSS, selecteur)
+        self.assertIn("display: none !important", _EMBED_HIDE_NAV_CSS)

@@ -75,9 +75,16 @@ _HTML_URL_RE = re.compile(r'(href|src|action)=(["\'])/(?!syget-app/|/)(.*?)(\2)'
 _EMBED_HIDE_NAV_CSS = (
     "<style>"
     ":root { --sky-blue: #1267D6 !important; --bs-primary: #1267D6 !important; --bs-primary-rgb: 18,103,214 !important; --accent: #1267D6 !important; --accent-strong: #1852B5 !important; }"
-    ".app-sidebar, .mobile-topbar, #nav-sidebar, #toggle-nav-sidebar { display: none !important; }"
+    # Aucune barre de navigation dans les fenêtres SYGET : la navigation
+    # est portée par le hub INJS LMD (menu latéral + accès directs).
+    ".app-sidebar, .main-topbar, .mobile-topbar, .topbar-title, .topbar-actions, "
+    ".sidebar-footer, .brand, #nav-sidebar, #toggle-nav-sidebar { display: none !important; }"
+    # Idem pour l'administration Django embarquée (barre d'en-tête + nav latérale).
+    "#header, #header-inner, #branding, #user-tools, #nav-sidebar, #nav-sidebar-inner, "
+    "#nav-sidebar-apps, #toggle-nav-sidebar, .breadcrumbs, nav.breadcrumbs { display: none !important; }"
     ".app-shell { padding: 12px !important; gap: 0 !important; }"
-    ".app-main, .main-content { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }"
+    ".app-main, .main-content, #content, #content-main, main { width: 100% !important; "
+    "max-width: 100% !important; margin-left: 0 !important; padding-top: 0 !important; }"
     ".btn-primary, .btn-primary *, .btn-sky, .btn-sky *, .btn-accent, .btn-accent *, .btn-info, .btn-info *, .btn-dark, .btn-dark *, .nav-pills .nav-link.active, .nav-pills .nav-link.active *, .page-item.active .page-link { color: #ffffff !important; }"
     ".btn-primary, .btn-sky, .btn-accent, .btn-info, .btn-dark, .nav-pills .nav-link.active, .page-item.active .page-link { background-color: #1267D6 !important; border-color: #1267D6 !important; color: #ffffff !important; }"
     ".btn-primary:hover, .btn-sky:hover, .btn-accent:hover, .btn-info:hover, .btn-dark:hover { background-color: #1852B5 !important; border-color: #1852B5 !important; color: #ffffff !important; }"
