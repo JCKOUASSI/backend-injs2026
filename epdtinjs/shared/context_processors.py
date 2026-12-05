@@ -32,3 +32,16 @@ def profil_edt(request):
         elif not user.is_staff:
             profil = "LECTURE_EDT"
     return {"profil_edt": profil}
+
+
+def syget_fenetre_embed(request):
+    """Expose ``syget_fenetre_embed`` : True quand la page est servie AU hub
+    SYGET d'INJS LMD (requêtes proxifiées ``/syget-app/…``).
+
+    Le proxy INJS LMD signe chaque requête avec l'en-tête SSO
+    ``X-INJS-LMD-USER`` ; la navigation (barre latérale + barre de titre) est
+    alors portée par le hub, donc la fenêtre SYGET embarquée ne doit afficher
+    AUCUNE nav bar. En accès direct (standalone, sans cet en-tête), le chrome
+    complet reste affiché.
+    """
+    return {"syget_fenetre_embed": bool((request.META.get("HTTP_X_INJS_LMD_USER") or "").strip())}

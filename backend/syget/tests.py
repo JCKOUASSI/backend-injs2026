@@ -210,16 +210,19 @@ class SygetProxySsoTests(TestCase):
         self.assertEqual(_strip_sso_params("render_page=2&tab=1"), "tab=1")
         self.assertEqual(_strip_sso_params("injs_user=kouassi"), "")
 
-    def test_fenetres_embarquees_conservent_le_chrome_syget(self):
-        """Les fenêtres SYGET affichent leur chrome (captures de production)."""
+    def test_fenetres_embarquees_sans_nav_bar_admin(self):
+        """Fenêtres SYGET sans nav bar : le proxy masque le chrome de l'admin
+        Django embarqué (Unfold, hors base.html) ; le chrome des pages SYGET
+        est retiré côté epdtinjs (mode fenêtre embarquée, base.html)."""
         from syget.proxy_views import _rewrite_html
 
         sorti = _rewrite_html(
-            b'<html><head></head><body><aside class="app-sidebar"></aside></body></html>'
+            b'<html><head></head><body><div id="header-inner"></div></body></html>'
         ).decode()
-        self.assertIn('<aside class="app-sidebar"></aside>', sorti)
-        self.assertNotIn('display: none', sorti)
-        self.assertNotIn('.main-topbar', sorti)
+        self.assertIn('#header-inner', sorti)
+        self.assertIn('display: none !important', sorti)
+        # Le contenu de la fenêtre n'est pas altéré, seulement l'en-tête admin.
+        self.assertIn('<div id="header-inner"></div>', sorti)
 
     def test_csrf_en_tete_relaye_vers_syget(self):
         """Les écritures doivent passer : l'en-tête X-CSRFToken est relayé."""

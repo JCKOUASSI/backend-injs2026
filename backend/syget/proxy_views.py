@@ -94,6 +94,22 @@ _HTML_URL_RE = re.compile(
 
 
 
+# Fenêtres embarquées dans le hub SYGET : le chrome des pages SYGET
+# (barre latérale + barre de titre) est retiré côté epdtinjs (base.html,
+# mode « syget_fenetre_embed » déclenché par l'en-tête SSO du proxy).
+# Reste l'administration Django (Unfold) qui n'étend pas base.html :
+# son en-tête et sa nav latérale sont masqués ici, uniquement via le proxy.
+_EMBED_HIDE_NAV_CSS = (
+    "<style>"
+    "#header, #header-inner, #branding, #user-tools, #nav-sidebar, #nav-sidebar-inner, "
+    "#nav-sidebar-apps, #toggle-nav-sidebar, .breadcrumbs, nav.breadcrumbs { display: none !important; }"
+    "div:has(> .container > #header-inner), div:has(> #header-inner) { display: none !important; }"
+    "#content, #content-main, .main { width: 100% !important; max-width: 100% !important; "
+    "margin-left: 0 !important; padding-top: 0 !important; }"
+    "</style>"
+)
+
+
 _EMBED_EXPORT_SCRIPT = (
     "<script>"
     "(function(){"
@@ -189,6 +205,8 @@ def _rewrite_html(html: bytes) -> bytes:
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
+    if "</head>" in text:
+        text = text.replace("</head>", _EMBED_HIDE_NAV_CSS + "</head>", 1)
     if "</body>" in text:
         text = text.replace("</body>", _EMBED_EXPORT_SCRIPT + "</body>", 1)
     return text.encode("utf-8")

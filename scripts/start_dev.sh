@@ -139,7 +139,7 @@ ENV
 build_frontend() {
   ensure_frontend
   log "Build de production du frontend (dist/)…"
-  (cd "$FRONTEND" && npm run build)
+  (cd "$FRONTEND" && VITE_DEMO_AUTOLOGIN=1 npm run build)
 }
 
 start_backend() {

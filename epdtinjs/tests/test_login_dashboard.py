@@ -91,3 +91,40 @@ class TestIframePreviewMiddleware:
             dash_resp = client.get(location)
             assert dash_resp.status_code == 200
             assert "Bonjour, iframe_admin" in dash_resp.content.decode("utf-8")
+
+
+@pytest.mark.django_db
+class TestFenetreEmbarqueeInjsLmd:
+    """Mode « fenêtre embarquée » : servi au hub SYGET d'INJS LMD (en-tête SSO
+    du proxy ``X-INJS-LMD-USER``), la page ne doit afficher AUCUNE nav bar
+    (barre latérale + barre de titre retirées de ``base.html``). En accès
+    direct (sans l'en-tête), le chrome SYGET complet reste affiché."""
+
+    def _admin(self, client: Client) -> None:
+        User.objects.create_superuser("admin_embed", "embed@test.ci", "pass1234")
+        client.force_login(User.objects.get(username="admin_embed"))
+
+    def test_standalone_conserve_sidebar_et_topbar(self, client: Client):
+        self._admin(client)
+        content = client.get(reverse("home")).content.decode("utf-8")
+        assert 'class="app-sidebar"' in content
+        assert 'class="main-topbar"' in content
+        assert '<body class="syget-fenetre">' not in content
+
+    def test_mode_embed_masque_sidebar_et_topbar(self, client: Client):
+        self._admin(client)
+        resp = client.get(reverse("home"), HTTP_X_INJS_LMD_USER="admin_embed")
+        content = resp.content.decode("utf-8")
+        assert resp.status_code == 200
+        assert 'class="app-sidebar"' not in content
+        assert 'class="main-topbar"' not in content
+        assert "Déconnexion" not in content  # portée par le hub, plus par la fenêtre
+        assert '<body class="syget-fenetre">' in content
+        # Le contenu métier reste intact dans la fenêtre.
+        assert "Bonjour, admin_embed" in content
+
+    def test_mode_embed_sur_autre_module(self, client: Client):
+        self._admin(client)
+        content = client.get(reverse("formations:list"), HTTP_X_INJS_LMD_USER="admin_embed").content.decode("utf-8")
+        assert 'class="app-sidebar"' not in content
+        assert '<body class="syget-fenetre">' in content

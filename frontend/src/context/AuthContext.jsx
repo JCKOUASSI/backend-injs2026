@@ -83,11 +83,16 @@ export function AuthProvider({ children }) {
       // dont le hub SYGET, soient directement accessibles sans fenêtre de
       // connexion, comme les autres modules de l'application.
       try {
-        const promesse = api.post('/auth/demo-autologin/')
+        // `process.env` (remplacé à la volée sous Vitest) sert de repli à
+        // `import.meta.env` (figé au build) pour les tests.
+        const drapeauDemo =
+          import.meta.env.VITE_DEMO_AUTOLOGIN ?? process.env.VITE_DEMO_AUTOLOGIN
+        const promesse =
+          drapeauDemo === '1' ? api.post('/auth/demo-autologin/') : Promise.resolve(null)
         if (promesse && typeof promesse.then === 'function') {
           promesse
             .then(res => {
-              if (res.data && res.data.access) {
+              if (res && res.data && res.data.access) {
                 _finaliserConnexion(res.data)
               }
             })

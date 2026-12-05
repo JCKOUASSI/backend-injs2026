@@ -1,7 +1,7 @@
-// Hub SYGET plein cadre : chaque page du hub EST la fenêtre SYGET de
-// production (proxy SSO), chrome compris — aucune barre propre au hub.
+// Hub SYGET : navigation portée par le hub (barre latérale native, mêmes
+// 7 modules exacts + Livrables), fenêtres SYGET embarquées SANS nav bar.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../../context/AuthContext', () => ({
@@ -14,6 +14,8 @@ vi.mock('../../services/syget', () => ({
     getOutboxEvents: vi.fn(),
     depublierSeance: vi.fn(),
     acquitterEvent: vi.fn(),
+    getFormations: vi.fn(),
+    getGroupes: vi.fn(),
   },
 }))
 
@@ -30,10 +32,14 @@ function rendre(route) {
 
 const fenetre = (container) => container.querySelector('iframe')
 
-describe('hub SYGET plein cadre', () => {
+describe('hub SYGET — fenêtres sans nav bar, navigation portée par le hub', () => {
   beforeEach(() => {
     sygetApi.getInteropSeances.mockResolvedValue({ count: 0, seances: [] })
     sygetApi.getOutboxEvents.mockResolvedValue({ count: 0, evenements: [] })
+    sygetApi.getFormations.mockResolvedValue([])
+    sygetApi.getGroupes.mockResolvedValue([])
+    sygetApi.depublierSeance.mockResolvedValue({})
+    sygetApi.acquitterEvent.mockResolvedValue({})
   })
 
   it.each([
@@ -41,7 +47,7 @@ describe('hub SYGET plein cadre', () => {
     ['/formations', '/syget-app/formations/'],
     ['/auditeurs', '/syget-app/auditeurs/'],
     ['/formateurs', '/syget-app/formations/formateurs/'],
-    ['/parametrage', '/syget-app/parametrage/'],
+    ['/parametrage', '/syget-app/parametrage/'], // + ancre #pane-parametres (sous-vue par défaut)
     ['/simulation', '/syget-app/simulation/'],
     ['/administration', '/syget-app/admin/'],
     ['/livrables', '/syget-app/livrables/'],
@@ -49,7 +55,8 @@ describe('hub SYGET plein cadre', () => {
     const { container } = rendre(`/syget${_seg}`)
     const iframe = fenetre(container)
     expect(iframe).not.toBeNull()
-    expect(iframe.getAttribute('src')).toBe(`${chemin}?injs_user=admin`)
+    const src = iframe.getAttribute('src')
+    expect(src.startsWith(`${chemin}?injs_user=admin`)).toBe(true)
   })
 
   it.each([
@@ -60,11 +67,27 @@ describe('hub SYGET plein cadre', () => {
     expect(fenetre(container).getAttribute('src')).toBe(`${chemin}?injs_user=admin`)
   })
 
-  it('aucun chrome de hub : la fenêtre porte toute la navigation SYGET', () => {
-    const { container } = rendre('/syget/formations')
-    expect(container.querySelector('[role="tablist"]')).toBeNull()
-    expect(container.querySelector('nav')).toBeNull()
-    expect(container.querySelectorAll('iframe')).toHaveLength(1)
+  it('barre latérale native : les 7 modules SYGET + Livrables, module actif marqué', () => {
+    rendre('/syget/formations')
+    const nav = screen.getByRole('navigation', { name: 'Navigation SYGET' })
+    const liens = within(nav).getAllByRole('link')
+    const modules = MODULES_SYGET.filter((m) => m.id !== 'livrables')
+    modules.forEach((m) => {
+      expect(within(nav).getByRole('link', { name: new RegExp(m.libelle) })).toBeTruthy()
+    })
+    const actif = within(nav).getByRole('link', { name: /Formations/ })
+    expect(actif.getAttribute('aria-current')).toBe('page')
+    expect(liens.length).toBeGreaterThanOrEqual(modules.length + 1) // + Livrables (+ marque, retour)
+  })
+
+  it('paramétrage : ancre d’onglet APRÈS la query SSO, sous-vues pilotables', async () => {
+    const { container, findByRole } = rendre('/syget/parametrage')
+    expect(fenetre(container).getAttribute('src')).toBe('/syget-app/parametrage/?injs_user=admin#pane-parametres')
+    const ongletLieux = await findByRole('tab', { name: '2. Sites, Bâtiments & Salles' })
+    ongletLieux.click()
+    await vi.waitFor(() =>
+      expect(fenetre(container).getAttribute('src')).toBe('/syget-app/parametrage/?injs_user=admin#pane-lieux'),
+    )
   })
 
   it('administration : fenêtre SYGET + panneaux natifs INJS LMD dessous', async () => {
@@ -72,8 +95,9 @@ describe('hub SYGET plein cadre', () => {
     expect(fenetre(container).getAttribute('src')).toBe('/syget-app/admin/?injs_user=admin')
     expect(await findByText('Séances SYGET publiées, reçues par INJS LMD')).toBeTruthy()
     expect(await findByText('Événements SYGET en attente de consommation Présences QR')).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Télécharger Livrables/ })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Retour INJS LMD/ })).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Navigation SYGET' })
+    expect(within(nav).getByRole('link', { name: /Télécharger Livrables/ })).toBeTruthy()
+    expect(within(nav).getByRole('link', { name: /Retour INJS LMD/ })).toBeTruthy()
   })
 
   it('modules simples : aucun panneau natif empilé', () => {
@@ -87,7 +111,11 @@ describe('hub SYGET plein cadre', () => {
       'accueil', 'formations', 'auditeurs', 'formateurs',
       'parametrage', 'simulation', 'administration', 'livrables',
     ])
-    expect(MODULES_SYGET.every((m) => m.chemin.startsWith('/syget-app/'))).toBe(true)
+    expect(
+      MODULES_SYGET.flatMap((m) => m.sousVues)
+        .filter((s) => s.type === 'fenetre')
+        .every((s) => s.chemin.startsWith('/syget-app/')),
+    ).toBe(true)
   })
 
   it('panneaux natifs : dépublication et acquittement câblés sur le service', async () => {

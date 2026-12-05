@@ -262,6 +262,16 @@
     ::-webkit-scrollbar { width: 6px; }
     ::-webkit-scrollbar-thumb { background: #c9ddd0; border-radius: 3px; }
     body.modal-open { padding-right: 0 !important; }
+    /* Fenêtre embarquée dans le hub SYGET d'INJS LMD : aucune nav bar
+       (barre latérale et barre de titre portées par le hub). */
+    body.syget-fenetre .app-shell { padding: 0; gap: 0; }
+    body.syget-fenetre .app-main {
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      min-height: 100vh;
+    }
+    body.syget-fenetre .content-wrap { padding: 14px 10px 24px; }
     @media (max-width: 992px) {
       .app-shell {
         flex-direction: column;
@@ -279,10 +289,11 @@
   </style>
   {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="{% if syget_fenetre_embed %}syget-fenetre{% endif %}">
 
 {% if user.is_authenticated %}
 <div class="app-shell">
+  {% if not syget_fenetre_embed %}
   <aside class="app-sidebar">
     <a class="brand" href="{% url 'home' %}" title="Système de Gestion des Emplois du Temps - INJS Abidjan">
       <span class="brand-mark"><i class="bi bi-award-fill"></i></span>
@@ -339,12 +350,15 @@
       </form>
     </div>
   </aside>
+  {% endif %}
 
   <div class="app-main">
+    {% if not syget_fenetre_embed %}
     <div class="main-topbar">
       <div class="topbar-title">{% block topbar_title %}Tableau de bord{% endblock %}</div>
       <div class="topbar-actions">{% block topbar_actions %}<span class="topbar-profil">Profil : {{ profil_edt }} • Actif</span>{% endblock %}</div>
     </div>
+    {% endif %}
     <main class="content-wrap">
       {% if perimetre_gestionnaire_limite %}
       <div class="alert alert-info border-0 shadow-sm mb-3 py-2 px-3" role="status">

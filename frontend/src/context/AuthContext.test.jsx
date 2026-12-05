@@ -52,13 +52,7 @@ describe('context/AuthContext', () => {
     vi.clearAllMocks()
     window.localStorage.clear()
     window.__loginResult = undefined
-    // Hors aperçu, l'auto-connexion de démonstration répond 404 ; l'effet de
-    // montage la tente systématiquement quand aucun jeton n'est présent.
-    api.post.mockImplementation((url) =>
-      url === '/auth/demo-autologin/'
-        ? Promise.reject({ response: { status: 404 } })
-        : Promise.resolve({ data: {} }),
-    )
+    vi.unstubAllEnvs()
   })
 
   it('enregistre le callback d’expiration de session', () => {
@@ -74,11 +68,23 @@ describe('context/AuthContext', () => {
 
   it('sans jeton, auto-connexion démo disponible : ouvre la session sans fenêtre de connexion', async () => {
     const user = makeUser('ADMIN', { username: 'admin-demo' })
-    api.post.mockResolvedValue({ data: makeLoginResponse(user, { refreshInCookie: true }) })
+    vi.stubEnv('VITE_DEMO_AUTOLOGIN', '1')
+    api.post.mockImplementation((url) =>
+      url === '/auth/demo-autologin/'
+        ? Promise.resolve({ data: makeLoginResponse(user, { refreshInCookie: true }) })
+        : Promise.resolve({ data: {} }),
+    )
     renderProbe(<Probe />)
     await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('auth:admin-demo:ADMIN'))
     expect(api.post).toHaveBeenCalledWith('/auth/demo-autologin/')
     expect(window.localStorage.getItem('access_token')).toBe('access.jwt')
+    vi.unstubAllEnvs()
+  })
+
+  it('sans jeton ni drapeau VITE_DEMO_AUTOLOGIN : visiteur anonyme, aucun appel', async () => {
+    renderProbe(<Probe />)
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('anonymous'))
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('avec jeton et profil autorisé : restaure la session', async () => {
@@ -105,11 +111,7 @@ describe('context/AuthContext', () => {
 
   it('connexion réussie (refresh en cookie HttpOnly) : stocke l’accès, pas le refresh', async () => {
     const user = makeUser('ADMIN', { username: 'admin' })
-    api.post.mockImplementation((url) =>
-      url === '/auth/login/'
-        ? Promise.resolve({ data: makeLoginResponse(user, { refreshInCookie: true }) })
-        : Promise.reject({ response: { status: 404 } }),
-    )
+    api.post.mockResolvedValueOnce({ data: makeLoginResponse(user, { refreshInCookie: true }) })
     renderProbe(<Probe />)
     await userEvent.click(screen.getByText('do-login'))
     await waitFor(() => expect(window.__loginResult).toBe('ok'))
@@ -120,11 +122,7 @@ describe('context/AuthContext', () => {
 
   it('connexion avec refresh explicite (pas de cookie) : conserve le refresh en localStorage', async () => {
     const user = makeUser('SECRETARIAT')
-    api.post.mockImplementation((url) =>
-      url === '/auth/login/'
-        ? Promise.resolve({ data: makeLoginResponse(user, { refreshInCookie: false }) })
-        : Promise.reject({ response: { status: 404 } }),
-    )
+    api.post.mockResolvedValueOnce({ data: makeLoginResponse(user, { refreshInCookie: false }) })
     renderProbe(<Probe />)
     await userEvent.click(screen.getByText('do-login'))
     await waitFor(() => expect(window.__loginResult).toBe('ok'))
@@ -133,13 +131,9 @@ describe('context/AuthContext', () => {
 
   it('réponse sans jeton de rafraîchissement : ne stocke rien de tel', async () => {
     const user = makeUser('ADMIN')
-    api.post.mockImplementation((url) =>
-      url === '/auth/login/'
-        ? Promise.resolve({
-            data: { access: 'access-only', refresh_in_cookie: false, user: { ...user, role: user.role } },
-          })
-        : Promise.reject({ response: { status: 404 } }),
-    )
+    api.post.mockResolvedValueOnce({
+      data: { access: 'access-only', refresh_in_cookie: false, user: { ...user, role: user.role } },
+    })
     renderProbe(<Probe />)
     await userEvent.click(screen.getByText('do-login'))
     await waitFor(() => expect(window.__loginResult).toBe('ok'))
@@ -149,11 +143,7 @@ describe('context/AuthContext', () => {
 
   it('refuse un compte FORMATEUR sur le web avec le message métier', async () => {
     const user = makeUser('FORMATEUR')
-    api.post.mockImplementation((url) =>
-      url === '/auth/login/'
-        ? Promise.resolve({ data: makeLoginResponse(user, { refreshInCookie: false }) })
-        : Promise.reject({ response: { status: 404 } }),
-    )
+    api.post.mockResolvedValueOnce({ data: makeLoginResponse(user, { refreshInCookie: false }) })
     renderProbe(<Probe />)
     await userEvent.click(screen.getByText('do-login'))
     await waitFor(() => expect(window.__loginResult).toMatch(/enseignant/i))
@@ -163,11 +153,7 @@ describe('context/AuthContext', () => {
 
   it('refuse un compte AUDITEUR (étudiant) sur le web', async () => {
     const user = makeUser('AUDITEUR')
-    api.post.mockImplementation((url) =>
-      url === '/auth/login/'
-        ? Promise.resolve({ data: makeLoginResponse(user, { refreshInCookie: false }) })
-        : Promise.reject({ response: { status: 404 } }),
-    )
+    api.post.mockResolvedValueOnce({ data: makeLoginResponse(user, { refreshInCookie: false }) })
     renderProbe(<Probe />)
     await userEvent.click(screen.getByText('do-login'))
     await waitFor(() => expect(window.__loginResult).toMatch(/étudiant/i))
