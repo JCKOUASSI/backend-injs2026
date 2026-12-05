@@ -78,7 +78,27 @@ export function AuthProvider({ children }) {
         .catch(() => _clearSession())
         .finally(() => setLoading(false))
     } else {
-      setLoading(false)
+      // Aperçu / développement : connexion silencieuse du compte de
+      // démonstration (endpoint 404 en production) pour que tous les hubs,
+      // dont le hub SYGET, soient directement accessibles sans fenêtre de
+      // connexion, comme les autres modules de l'application.
+      try {
+        const promesse = api.post('/auth/demo-autologin/')
+        if (promesse && typeof promesse.then === 'function') {
+          promesse
+            .then(res => {
+              if (res.data && res.data.access) {
+                _finaliserConnexion(res.data)
+              }
+            })
+            .catch(() => {})
+            .finally(() => setLoading(false))
+        } else {
+          setLoading(false)
+        }
+      } catch {
+        setLoading(false)
+      }
     }
   }, [_clearSession])
 

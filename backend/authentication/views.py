@@ -186,6 +186,41 @@ class CookieTokenRefreshView(SimpleJWTTokenRefreshView):
         return response
 
 
+@api_view(['POST', 'GET'])
+@permission_classes([AllowAny])
+@authentication_classes([])
+def demo_autologin_view(request):
+    """Connexion silencieuse du compte de démonstration (aperçu uniquement).
+
+    Double garde-fou : `DEBUG=True` ET `DEMO_ADMIN_AUTOLOGIN=1`. En production
+    l'endpoint répond 404 : la fenêtre de connexion redevient le seul chemin.
+    Permet aux hubs (dont le hub SYGET) d'être directement accessibles sans
+    saisir d'identifiants, comme les autres modules de l'application.
+    """
+    actif = (
+        getattr(django_settings, 'DEBUG', False)
+        and os.environ.get('DEMO_ADMIN_AUTOLOGIN', '').strip().lower()
+        in ('1', 'true', 'yes', 'on')
+    )
+    if not actif:
+        return Response({'detail': 'Indisponible.'}, status=status.HTTP_404_NOT_FOUND)
+    User = get_user_model()
+    username = os.environ.get('DEMO_ADMIN_USERNAME', 'admin').strip() or 'admin'
+    user = User.objects.filter(username=username, is_active=True).first()
+    if user is None:
+        user = User.objects.filter(is_superuser=True, is_active=True).first()
+    if user is None:
+        return Response({'detail': 'Indisponible.'}, status=status.HTTP_404_NOT_FOUND)
+    refresh = RefreshToken.for_user(user)
+    response = Response({
+        'access': str(refresh.access_token),
+        'refresh': str(refresh),
+        'user': _user_payload(user),
+    })
+    _set_refresh_cookie(response, str(refresh))
+    return response
+
+
 @extend_schema(request=LoginSerializer, responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT, 401: AuthCodeErreurSerializer, 403: AuthCodeErreurSerializer})
 @api_view(['POST'])
 @permission_classes([AllowAny])
