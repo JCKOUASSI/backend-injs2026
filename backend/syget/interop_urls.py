@@ -1,5 +1,6 @@
 from django.urls import path
 
+from syget.webhook_views import SygetWebhookView
 from syget.views import (
     InteropDepublierSeanceView,
     InteropEvenementAcquitterView,
@@ -34,4 +35,7 @@ urlpatterns = [
         InteropEvenementAcquitterView.as_view(),
         name="interop-evenement-acquitter",
     ),
+    # Sens retour : SYGET (epdtinjs) pousse ses événements vers INJS LMD.
+    # Cible de PRESENCES_QR_WEBHOOK_URL côté epdtinjs (signature HMAC-SHA256).
+    path("webhook/syget/", SygetWebhookView.as_view(), name="interop-webhook-syget"),
 ]

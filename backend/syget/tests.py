@@ -1,9 +1,20 @@
 import datetime
+import json
+import os
+import uuid
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 from rest_framework.test import APIClient
 
+from syget.inbound import (
+    _signature_webhook,
+    ingester_evenement_syget,
+    lister_seances_syget_distantes,
+    tirer_evenements_syget,
+)
+from syget.presences_bridge import lister_seances_publiees_pour_presences
 from syget.proxy_views import (
     _EMBED_HIDE_NAV_CSS,
     _csrf_relaye,
@@ -12,8 +23,10 @@ from syget.proxy_views import (
 )
 
 from syget.models import (
+    SeancePublicationRegistry,
     SygetFormation,
     SygetGroupe,
+    SygetInboundEvent,
     SygetModule,
     SygetSeance,
     SygetSpecialite,
@@ -239,3 +252,265 @@ class SygetProxySsoTests(TestCase):
     def test_csrf_vide_sans_jeton(self):
         req = self.factory.get("/syget-app/accueil/")
         self.assertEqual(_csrf_relaye(req, "sessionid=abc"), "")
+
+
+def _payload_seance_distante(seance_uuid=None, date="2026-12-10", motif=""):
+    """Charge utile d'un événement SYGET (epdtinjs), telle que poussée/relue."""
+    return {
+        "source": "SYGET-INJS",
+        "schema_version": 1,
+        "seance_uuid": str(seance_uuid or uuid.uuid4()),
+        "version": 1,
+        "statut": "PUBLIEE",
+        "contexte_academique": {
+            "formation": {"syget_id": 3, "intitule": "Licence STAPS L1"},
+            "module": {"syget_id": 9, "titre": "Anatomie"},
+        },
+        "programmation": {
+            "date": date,
+            "heure_debut": "08:00",
+            "heure_fin": "10:00",
+            "duree_minutes": 120,
+            "type_seance": "CM",
+        },
+        "enseignant": {"nom": "Kouassi", "prenom": "Jean", "numero_badge": "B-123"},
+        "groupes": [{"syget_groupe_id": 7, "nom": "G1", "type_groupe": "TD"}],
+        "salle": {"site_nom": "INJS Marcory", "batiment_nom": "Bloc A", "salle_nom": "Amphi 1"},
+        "attendus": {"effectif": 2, "liste": [], "endpoint": "/api/interop/seances/x/etudiants-attendus/"},
+        "annulation": {"annulee": bool(motif), "motif": motif},
+    }
+
+
+class SygetSensRetourTests(TestCase):
+    """Sens retour SYGET (epdtinjs) → INJS LMD : webhook signé + flux pull."""
+
+    SECRET = "secret-test-syget-webhook"
+
+    # -------------------------------------------------------------- webhook push
+
+    def test_webhook_signature_valide_integre_evenement(self):
+        payload = _payload_seance_distante()
+        corps = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        with mock.patch.dict(os.environ, {"SYGET_WEBHOOK_SECRET": self.SECRET}):
+            reponse = self.client.post(
+                "/api/interop/webhook/syget/",
+                data=corps,
+                content_type="application/json",
+                HTTP_X_SYGET_SIGNATURE=_signature_webhook(corps, self.SECRET),
+                HTTP_X_SYGET_EVENT_TYPE="SEANCE_PUBLIEE",
+                HTTP_X_IDEMPOTENCY_KEY="syget:cle-push-1",
+            )
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        self.assertEqual(reponse.json()["statut"], SygetInboundEvent.Statut.INTEGRE)
+        evt = SygetInboundEvent.objects.get(idempotency_key="syget:cle-push-1")
+        self.assertEqual(evt.canal, SygetInboundEvent.Canal.PUSH)
+        self.assertEqual(str(evt.seance_uuid), payload["seance_uuid"])
+
+    def test_webhook_signature_invalide_refusee(self):
+        corps = json.dumps(_payload_seance_distante()).encode("utf-8")
+        with mock.patch.dict(os.environ, {"SYGET_WEBHOOK_SECRET": self.SECRET}):
+            reponse = self.client.post(
+                "/api/interop/webhook/syget/",
+                data=corps,
+                content_type="application/json",
+                HTTP_X_SYGET_SIGNATURE="sha256=" + "0" * 64,
+                HTTP_X_SYGET_EVENT_TYPE="SEANCE_PUBLIEE",
+                HTTP_X_IDEMPOTENCY_KEY="syget:cle-push-2",
+            )
+        self.assertEqual(reponse.status_code, 403)
+        self.assertFalse(SygetInboundEvent.objects.exists())
+
+    def test_webhook_sans_secret_est_desactive(self):
+        corps = json.dumps(_payload_seance_distante()).encode("utf-8")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SYGET_WEBHOOK_SECRET", None)
+            reponse = self.client.post(
+                "/api/interop/webhook/syget/",
+                data=corps,
+                content_type="application/json",
+                HTTP_X_SYGET_SIGNATURE=_signature_webhook(corps, "peu-importe"),
+                HTTP_X_SYGET_EVENT_TYPE="SEANCE_PUBLIEE",
+                HTTP_X_IDEMPOTENCY_KEY="syget:cle-push-3",
+            )
+        self.assertEqual(reponse.status_code, 503)
+        self.assertFalse(SygetInboundEvent.objects.exists())
+
+    def test_webhook_sans_cle_idempotence_refuse(self):
+        corps = json.dumps(_payload_seance_distante()).encode("utf-8")
+        with mock.patch.dict(os.environ, {"SYGET_WEBHOOK_SECRET": self.SECRET}):
+            reponse = self.client.post(
+                "/api/interop/webhook/syget/",
+                data=corps,
+                content_type="application/json",
+                HTTP_X_SYGET_SIGNATURE=_signature_webhook(corps, self.SECRET),
+                HTTP_X_SYGET_EVENT_TYPE="SEANCE_PUBLIEE",
+            )
+        self.assertEqual(reponse.status_code, 400)
+
+    def test_webhook_doublon_ignore_sans_double_effet(self):
+        payload = _payload_seance_distante()
+        corps = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        entetes = {
+            "HTTP_X_SYGET_SIGNATURE": _signature_webhook(corps, self.SECRET),
+            "HTTP_X_SYGET_EVENT_TYPE": "SEANCE_PUBLIEE",
+            "HTTP_X_IDEMPOTENCY_KEY": "syget:cle-push-4",
+        }
+        with mock.patch.dict(os.environ, {"SYGET_WEBHOOK_SECRET": self.SECRET}):
+            premiere = self.client.post(
+                "/api/interop/webhook/syget/", data=corps, content_type="application/json", **entetes
+            )
+            seconde = self.client.post(
+                "/api/interop/webhook/syget/", data=corps, content_type="application/json", **entetes
+            )
+        self.assertEqual(premiere.json()["statut"], SygetInboundEvent.Statut.INTEGRE)
+        self.assertTrue(seconde.json()["doublon"])
+        self.assertEqual(SygetInboundEvent.objects.count(), 1)
+
+    # ------------------------------------------------------------------ flux pull
+
+    def test_pull_integre_puis_acquitte_avec_csrf(self):
+        evenement = {
+            "id": 5,
+            "event_uuid": str(uuid.uuid4()),
+            "idempotency_key": "syget:pull-5",
+            "event_type": "SEANCE_PUBLIEE",
+            "seance_uuid": str(uuid.uuid4()),
+            "seance_version": 1,
+            "payload": _payload_seance_distante(),
+        }
+        evenement["payload"]["seance_uuid"] = evenement["seance_uuid"]
+        appels = []
+
+        def transport(methode, url, entetes, corps=None):
+            appels.append((methode, url, dict(entetes)))
+            if methode == "GET" and "evenements/" in url and "acquitter" not in url:
+                return (
+                    200,
+                    {"Set-Cookie": ["csrftoken=jeton-csrf; Path=/", "sessionid=sess-1; Path=/"]},
+                    json.dumps({"count": 1, "evenements": [evenement]}).encode("utf-8"),
+                )
+            return 200, {}, json.dumps({"id": 5, "status": "acquitte"}).encode("utf-8")
+
+        bilan = tirer_evenements_syget(
+            base_url="http://127.0.0.1:8001", utilisateur="admin", transport=transport
+        )
+        self.assertEqual(bilan["erreur"], "")
+        self.assertEqual((bilan["lus"], bilan["integres"], bilan["acquittes"]), (1, 1, 1))
+        self.assertEqual(bilan["curseur"], 5)
+        self.assertEqual(SygetInboundEvent.objects.get(idempotency_key="syget:pull-5").canal, "PULL")
+
+        acquittements = [a for a in appels if a[0] == "POST"]
+        self.assertEqual(len(acquittements), 1)
+        self.assertIn("/api/interop/evenements/5/acquitter/", acquittements[0][1])
+        self.assertEqual(acquittements[0][2]["X-CSRFToken"], "jeton-csrf")
+        self.assertEqual(acquittements[0][2]["X-INJS-LMD-USER"], "admin")
+
+    def test_pull_ouvre_une_session_si_aucun_csrf_dans_le_flux(self):
+        evenement = {
+            "id": 9,
+            "idempotency_key": "syget:pull-9",
+            "event_type": "SEANCE_PUBLIEE",
+            "seance_version": 1,
+            "payload": _payload_seance_distante(),
+        }
+        urls = []
+
+        def transport(methode, url, entetes, corps=None):
+            urls.append(url)
+            if url.endswith("/accueil/"):
+                return 200, {"Set-Cookie": ["csrftoken=jeton-page; Path=/"]}, b"<html></html>"
+            if methode == "GET":
+                return 200, {}, json.dumps({"count": 1, "evenements": [evenement]}).encode("utf-8")
+            return 200, {}, b"{}"
+
+        bilan = tirer_evenements_syget(
+            base_url="http://127.0.0.1:8001", utilisateur="admin", transport=transport
+        )
+        self.assertEqual(bilan["acquittes"], 1)
+        self.assertTrue(any(u.endswith("/accueil/") for u in urls))
+
+    def test_pull_tolerant_si_syget_injoignable(self):
+        def transport(methode, url, entetes, corps=None):
+            return 502, {}, b""
+
+        bilan = tirer_evenements_syget(
+            base_url="http://127.0.0.1:8001", utilisateur="admin", transport=transport
+        )
+        self.assertIn("indisponible", bilan["erreur"])
+        self.assertEqual(bilan["integres"], 0)
+
+    def test_pull_quarantaine_syget_suspends_le_flux(self):
+        def transport(methode, url, entetes, corps=None):
+            return (
+                200,
+                {},
+                json.dumps(
+                    {"count": 0, "evenements": [], "barriere_quarantaine": {"evenement_id": 3}}
+                ).encode("utf-8"),
+            )
+
+        bilan = tirer_evenements_syget(
+            base_url="http://127.0.0.1:8001", utilisateur="admin", transport=transport
+        )
+        self.assertIn("quarantaine", bilan["erreur"])
+
+    # ---------------------------------------------------- exposition Présences QR
+
+    def test_seances_distantes_visibles_de_presences_qr(self):
+        payload = _payload_seance_distante(date="2026-12-10")
+        ingester_evenement_syget(
+            event_type="SEANCE_PUBLIEE",
+            payload=payload,
+            idempotency_key="syget:k-1",
+            canal=SygetInboundEvent.Canal.PULL,
+            source_event_id=1,
+        )
+        seances = lister_seances_publiees_pour_presences("2026-12-10")
+        self.assertEqual(len(seances), 1)
+        self.assertEqual(seances[0]["source"], "SYGET-INJS")
+        self.assertEqual(seances[0]["seance_uuid"], payload["seance_uuid"])
+        self.assertEqual(lister_seances_publiees_pour_presences("2026-12-11"), [])
+
+        ingester_evenement_syget(
+            event_type="SEANCE_ANNULEE",
+            payload=_payload_seance_distante(seance_uuid=payload["seance_uuid"], motif="Salle indisponible"),
+            idempotency_key="syget:k-2",
+            canal=SygetInboundEvent.Canal.PULL,
+            source_event_id=2,
+        )
+        self.assertEqual(lister_seances_syget_distantes(), [])
+        self.assertEqual(lister_seances_publiees_pour_presences("2026-12-10"), [])
+
+    def test_cloture_syget_reportee_sur_le_registre_local(self):
+        registre = SeancePublicationRegistry.objects.create(
+            cle_logique="syget:groupe:1:module:1:seance:1",
+            statut=SeancePublicationRegistry.Statut.PUBLIEE,
+        )
+        resultat = ingester_evenement_syget(
+            event_type="SEANCE_CLOTUREE",
+            payload=_payload_seance_distante(seance_uuid=registre.seance_uuid),
+            idempotency_key="syget:k-cloture",
+            canal=SygetInboundEvent.Canal.PUSH,
+        )
+        self.assertTrue(resultat["registre_local_mis_a_jour"])
+        registre.refresh_from_db()
+        self.assertEqual(registre.statut, SeancePublicationRegistry.Statut.CLOTUREE)
+        self.assertEqual(registre.etat_pointage, SeancePublicationRegistry.EtatPointage.CLOTUREE)
+        self.assertTrue(registre.verrouillee)
+
+    def test_registre_verrouille_non_retrograde_par_une_publication(self):
+        registre = SeancePublicationRegistry.objects.create(
+            cle_logique="syget:groupe:2:module:2:seance:2",
+            statut=SeancePublicationRegistry.Statut.PUBLIEE,
+            verrouillee=True,
+            etat_pointage=SeancePublicationRegistry.EtatPointage.DEJA_POINTEE,
+        )
+        ingester_evenement_syget(
+            event_type="SEANCE_MODIFIEE",
+            payload=_payload_seance_distante(seance_uuid=registre.seance_uuid),
+            idempotency_key="syget:k-modif",
+            canal=SygetInboundEvent.Canal.PUSH,
+        )
+        registre.refresh_from_db()
+        self.assertEqual(registre.statut, SeancePublicationRegistry.Statut.PUBLIEE)
+        self.assertTrue(registre.verrouillee)

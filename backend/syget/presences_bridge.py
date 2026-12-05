@@ -25,13 +25,28 @@ logger = logging.getLogger(__name__)
 
 
 def lister_seances_publiees_pour_presences(date_iso: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Retourne les séances SYGET publiées (non dépubliées) consommables par Présences QR."""
+    """Retourne les séances SYGET publiées (non dépubliées) consommables par Présences QR.
+
+    Deux provenances, sans doublon :
+    - le registre local (séances SYGET gérées dans INJS LMD) ;
+    - le sens retour SYGET → INJS LMD (séances publiées dans epdtinjs, reçues
+      par webhook signé ou par le flux pull — voir `syget.inbound`).
+    """
     qs = SeancePublicationRegistry.objects.select_related(
         "seance", "seance__groupe", "seance__groupe__formation", "seance__module"
     ).exclude(statut=SeancePublicationRegistry.Statut.DEPUBLIEE)
     if date_iso:
         qs = qs.filter(seance__date=date_iso)
-    return [construire_payload_seance(reg) for reg in qs[:500]]
+    seances = [construire_payload_seance(reg) for reg in qs[:500]]
+
+    from syget.inbound import lister_seances_syget_distantes
+
+    vus = {str(s.get("seance_uuid")) for s in seances if s.get("seance_uuid")}
+    for distante in lister_seances_syget_distantes(date_iso):
+        if str(distante.get("seance_uuid")) in vus:
+            continue
+        seances.append(distante)
+    return seances[:500]
 
 
 def synchroniser_pointage_depuis_presences(
