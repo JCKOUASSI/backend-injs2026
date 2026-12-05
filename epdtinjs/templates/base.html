@@ -307,7 +307,7 @@
     </a>
     {% endif %}
     {% if user.is_staff %}
-    <a class="side-link" href="{% url 'admin:index' %}">
+    <a class="side-link {% block nav_admin %}{% endblock %}" href="{% url 'admin:index' %}">
       <i class="bi bi-shield-lock"></i>Administration
     </a>
     {% endif %}

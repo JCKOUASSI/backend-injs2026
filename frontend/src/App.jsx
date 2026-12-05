@@ -1026,9 +1026,12 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
+          {/* Hub SYGET hybride : 7 modules exacts de SYGET-INJS ; chaque module
+              porte ses sous-vues (fenêtres réelles via proxy SSO, panneaux natifs
+              registre Interop / Outbox, sélecteurs pour pages contextuelles). */}
           <Route path="/syget" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>SYGET</li><li className="separator">/</li><li>Accueil</li></>}>
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Accueil</li></>}>
                 <SygetHub ongletInitial="accueil" />
               </Layout>
             </ProtectedRoute>
@@ -1040,17 +1043,17 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
-          <Route path="/syget/etudiants" element={
+          <Route path="/syget/auditeurs" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Étudiants</li></>}>
-                <SygetHub ongletInitial="etudiants" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Auditeurs</li></>}>
+                <SygetHub ongletInitial="auditeurs" />
               </Layout>
             </ProtectedRoute>
           } />
-          <Route path="/syget/enseignants" element={
+          <Route path="/syget/formateurs" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Enseignants</li></>}>
-                <SygetHub ongletInitial="enseignants" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Formateurs</li></>}>
+                <SygetHub ongletInitial="formateurs" />
               </Layout>
             </ProtectedRoute>
           } />

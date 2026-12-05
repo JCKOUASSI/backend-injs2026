@@ -248,6 +248,25 @@ class SeancePreviewHtmxView(PlanningReadAccessMixin, View):
             )
 
 
+def journaux_audit_pour_utilisateur(user):
+    """Journaux d'audit du planning visibles par l'utilisateur.
+
+    Périmètre partagé entre la page d'audit (`seances:audit_list`) et la
+    fenêtre « Contrôle des chevauchements & Journal d'audit » : un journal
+    lié à une séance doit désigner un groupe visible, sinon prouver sa
+    formation ; un journal sans groupe ni séance ne prouve pas son périmètre.
+    """
+    logs = PlanningAuditLog.objects.select_related("actor", "groupe", "seance").all()
+    if not utilisateur_voit_toutes_les_formations(user):
+        formations_entieres = queryset_formations_entieres(user).values("pk")
+        seances_visibles = queryset_seances(user).values("pk")
+        logs = logs.filter(
+            Q(groupe__formation_id__in=formations_entieres, seance__isnull=True)
+            | Q(seance_id__in=seances_visibles, groupe_id=F("seance__groupe_id"))
+        )
+    return logs
+
+
 class PlanningChevauchementsView(PlanningReadAccessMixin, View):
     """Détecte et affiche les chevauchements de salle entre formations.
 
@@ -280,6 +299,9 @@ class PlanningChevauchementsView(PlanningReadAccessMixin, View):
             "report": report,
             "formations_choices": all_formations,
             "formation_ids_selected": set(formation_ids),
+            # Le journal d'audit est affiché dans la même fenêtre que le
+            # contrôle de non-collision (fenêtre SYGET de référence).
+            "audit_logs": journaux_audit_pour_utilisateur(request.user)[:50],
         }
         return render(request, self.template_name, context)
 
@@ -290,16 +312,7 @@ class SeanceAuditListView(PlanningReadAccessMixin, View):
     template_name = "seances/audit_list.html"
 
     def get(self, request):
-        logs = PlanningAuditLog.objects.select_related("actor", "groupe", "seance").all()
-        if not utilisateur_voit_toutes_les_formations(request.user):
-            formations_entieres = queryset_formations_entieres(request.user).values("pk")
-            seances_visibles = queryset_seances(request.user).values("pk")
-            # Les journaux sans groupe ni séance ne prouvent pas leur périmètre.
-            # Une entrée liée à une séance doit en outre désigner le même groupe.
-            logs = logs.filter(
-                Q(groupe__formation_id__in=formations_entieres, seance__isnull=True)
-                | Q(seance_id__in=seances_visibles, groupe_id=F("seance__groupe_id"))
-            )
+        logs = journaux_audit_pour_utilisateur(request.user)
 
         action = (request.GET.get("action") or "").strip()
         if action and action in dict(PlanningAuditLog.Action.choices):

@@ -8,6 +8,8 @@ urlpatterns = [
     # Lot C refonte — présence par QR sur les séances LMD (EDT), émargement
     # manuel à motif et clôture automatique (modèle fonctionnel MODULE 08).
     path('presences/seances-edt/du-jour/', seances_edt_api.seances_du_jour, name='presences-edt-du-jour'),
+    # Pont SYGET↔Présences QR : séances SYGET publiées badgeables (lecture seule)
+    path('presences/seances-edt/syget-publiees/', seances_edt_api.syget_publiees_api, name='presences-edt-syget-publiees'),
     # Bloc « Séances en direct » du dashboard administrateur : supervision
     # consultative des séances LMD d'une journée (statut, contexte LMD,
     # présences rattachées). Lecture seule — ne déclenche aucune écriture.

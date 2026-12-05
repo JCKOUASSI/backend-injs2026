@@ -2,6 +2,13 @@
 Reverse proxy léger vers l'application SYGET (epdtinjs) pour permettre
 l'affichage natif et interactif d'epdtinjs dans le Hub SYGET d'INJS LMD
 sans appel localhost côté navigateur.
+
+SSO sans fenêtre de connexion : le proxy transmet l'utilisateur INJS LMD
+connecté via l'en-tête ``X-INJS-LMD-USER`` (lu par
+``epdtinjs/config/sso_middleware.py`` quand ``INJS_LMD_SSO_TRUSTED=1``).
+Priorité : utilisateur authentifié de la requête → paramètre ``injs_user``
+posé par le hub React (``SygetHub``) → ``INJS_LMD_SSO_USERNAME`` (défaut
+``admin``). Le paramètre est retiré de la chaîne transmise à SYGET.
 """
 
 from __future__ import annotations
@@ -37,15 +44,63 @@ def _render_pdf_page_png(pdf_bytes: bytes, page_num: int) -> tuple[bytes, int]:
 SYGET_UPSTREAM = os.environ.get("SYGET_UPSTREAM_URL", "http://127.0.0.1:8001").rstrip("/")
 PROXY_PREFIX = "/syget-app"
 
+# ── SSO INJS LMD → SYGET (sans fenêtre de connexion) ─────────────────────
+SSO_HEADER = "X-INJS-LMD-USER"
+SSO_QUERY_PARAM = "injs_user"
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9._\-]{1,64}$")
+
+
+def _sso_username(request) -> str:
+    """Nom d'utilisateur INJS LMD à transmettre à SYGET (jamais vide)."""
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "is_authenticated", False):
+        candidat = (getattr(user, "username", "") or "").strip()
+        if _USERNAME_RE.match(candidat):
+            return candidat
+    candidat = (request.GET.get(SSO_QUERY_PARAM) or "").strip()
+    if _USERNAME_RE.match(candidat):
+        return candidat
+    return (os.environ.get("INJS_LMD_SSO_USERNAME", "admin").strip() or "admin")
+
+
+def _csrf_relaye(request, cookie_hdr: str) -> str:
+    """Jeton CSRF à relayer vers SYGET : en-tête du navigateur, sinon le cookie.
+
+    Sans ce relais, les écritures (POST/AJAX) faites depuis l'iframe SYGET
+    échouent en 403 « Jeton ou origine CSRF invalide » : SYGET serait en
+    lecture seule dans INJS LMD.
+    """
+    jeton = (request.META.get("HTTP_X_CSRFTOKEN") or "").strip()
+    if jeton:
+        return jeton
+    dans_cookie = re.search(r"csrftoken=([^;]+)", cookie_hdr or "")
+    return dans_cookie.group(1).strip() if dans_cookie else ""
+
+
+def _strip_sso_params(qs: str) -> str:
+    """Retire les paramètres internes du proxy (SSO, rendu PDF) de la requête."""
+    qs = re.sub(r"(^|&)render_page=[^&]*", "", qs)
+    qs = re.sub(rf"(^|&){SSO_QUERY_PARAM}=[^&]*", "", qs)
+    return qs.strip("&")
+
 _HTML_URL_RE = re.compile(r'(href|src|action)=(["\'])/(?!syget-app/|/)(.*?)(\2)', re.IGNORECASE)
 
 
 _EMBED_HIDE_NAV_CSS = (
     "<style>"
     ":root { --sky-blue: #1267D6 !important; --bs-primary: #1267D6 !important; --bs-primary-rgb: 18,103,214 !important; --accent: #1267D6 !important; --accent-strong: #1852B5 !important; }"
-    ".app-sidebar, .mobile-topbar, #nav-sidebar, #toggle-nav-sidebar { display: none !important; }"
+    # Aucune barre de navigation dans les fenêtres SYGET : la navigation
+    # est portée par le hub INJS LMD (menu latéral + accès directs).
+    ".app-sidebar, .main-topbar, .mobile-topbar, .topbar-title, .topbar-actions, "
+    ".sidebar-footer, .brand, #nav-sidebar, #toggle-nav-sidebar { display: none !important; }"
+    # Idem pour l'administration Django embarquée (barre d'en-tête + nav latérale).
+    "#header, #header-inner, #branding, #user-tools, #nav-sidebar, #nav-sidebar-inner, "
+    "#nav-sidebar-apps, #toggle-nav-sidebar, .breadcrumbs, nav.breadcrumbs { display: none !important; }"
+    # Le conteneur d'en-tête de l'admin (barre bordée) disparaît avec son contenu.
+    "div:has(> .container > #header-inner), div:has(> #header-inner) { display: none !important; }"
     ".app-shell { padding: 12px !important; gap: 0 !important; }"
-    ".app-main, .main-content { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }"
+    ".app-main, .main-content, #content, #content-main, main { width: 100% !important; "
+    "max-width: 100% !important; margin-left: 0 !important; padding-top: 0 !important; }"
     ".btn-primary, .btn-primary *, .btn-sky, .btn-sky *, .btn-accent, .btn-accent *, .btn-info, .btn-info *, .btn-dark, .btn-dark *, .nav-pills .nav-link.active, .nav-pills .nav-link.active *, .page-item.active .page-link { color: #ffffff !important; }"
     ".btn-primary, .btn-sky, .btn-accent, .btn-info, .btn-dark, .nav-pills .nav-link.active, .page-item.active .page-link { background-color: #1267D6 !important; border-color: #1267D6 !important; color: #ffffff !important; }"
     ".btn-primary:hover, .btn-sky:hover, .btn-accent:hover, .btn-info:hover, .btn-dark:hover { background-color: #1852B5 !important; border-color: #1852B5 !important; color: #ffffff !important; }"
@@ -182,7 +237,7 @@ def syget_proxy(request, subpath: str = ""):
         except Exception:
             pass
 
-    qs = re.sub(r"(^|&)render_page=[^&]*", "", qs_raw).strip("&")
+    qs = _strip_sso_params(qs_raw)
     target = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
     if qs:
         target = f"{target}?{qs}"
@@ -195,6 +250,17 @@ def syget_proxy(request, subpath: str = ""):
     headers["Host"] = "127.0.0.1:8001"
     headers["Origin"] = SYGET_UPSTREAM
     headers["Referer"] = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
+    # SSO : l'utilisateur INJS LMD connecté est transmis à SYGET pour
+    # éviter toute fenêtre de connexion dans le hub (menus directs).
+    headers[SSO_HEADER] = _sso_username(request)
+
+    # CSRF : relayer l'en-tête du navigateur (X-CSRFToken) — sinon le déduire du
+    # cookie csrftoken — pour que les écritures passent dans l'iframe. Sans cela,
+    # SYGET restait en lecture seule côté INJS LMD (403 « Jeton ou origine CSRF
+    # invalide ») sur les requêtes JSON/AJAX.
+    csrf_entete = _csrf_relaye(request, headers.get("Cookie", ""))
+    if csrf_entete:
+        headers["X-CSRFToken"] = csrf_entete
 
     body = request.body if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
     # Si le navigateur bloque le cookie csrftoken dans l'iframe, synchroniser depuis csrfmiddlewaretoken

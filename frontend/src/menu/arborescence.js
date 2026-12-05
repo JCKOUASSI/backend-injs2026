@@ -308,6 +308,10 @@ export const ARBORESCENCE = [
   },
 
   // ------------------------------------------------------------------ SYGET
+  // Section alignée sur les 7 modules exacts de la barre latérale SYGET-INJS
+  // (captures de référence). Chaque module ouvre le hub ; ses sous-vues
+  // embarquent les fenêtres SYGET réelles (proxy SSO) ou, quand INJS LMD est
+  // propriétaire de la donnée, des panneaux natifs (registre Interop, Outbox).
   {
     id: 'syget',
     libelle: 'SYGET',
@@ -318,8 +322,8 @@ export const ARBORESCENCE = [
       {
         id: 'syget.accueil',
         libelle: 'Accueil',
-        description: 'Tableau de bord SYGET, indicateurs et accès rapides',
-        icone: 'bi-speedometer2',
+        description: 'Tableau de bord SYGET : KPIs, formations récentes, accès rapides, livrables',
+        icone: 'bi-house-door',
         chemin: '/syget',
         droit: {
           curp: ['edt.creneau.consulter'],
@@ -329,7 +333,7 @@ export const ARBORESCENCE = [
       {
         id: 'syget.formations',
         libelle: 'Formations',
-        description: 'Formations, groupes, planning des séances et chevauchements',
+        description: 'Programme & formations, groupes pédagogiques, planning des séances, chevauchements & audit',
         icone: 'bi-journal-bookmark',
         chemin: '/syget/formations',
         droit: {
@@ -339,10 +343,10 @@ export const ARBORESCENCE = [
       },
       {
         id: 'syget.auditeurs',
-        libelle: 'Étudiants',
-        description: 'Répertoire des étudiants inscrits et affectations groupes',
+        libelle: 'Auditeurs',
+        description: 'Répertoire des auditeurs inscrits et import Excel (fenêtres SYGET)',
         icone: 'bi-people',
-        chemin: '/syget/etudiants',
+        chemin: '/syget/auditeurs',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
@@ -350,10 +354,10 @@ export const ARBORESCENCE = [
       },
       {
         id: 'syget.formateurs',
-        libelle: 'Enseignants',
-        description: 'Référentiel enseignants, spécialités et affectations',
+        libelle: 'Formateurs',
+        description: 'Référentiel global des formateurs, spécialités et import Excel (fenêtres SYGET)',
         icone: 'bi-person-badge',
-        chemin: '/syget/enseignants',
+        chemin: '/syget/formateurs',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
@@ -362,7 +366,7 @@ export const ARBORESCENCE = [
       {
         id: 'syget.parametrage',
         libelle: 'Paramétrage',
-        description: 'Paramètres planning, sites/bâtiments/salles, grades, vagues et modules',
+        description: '4 onglets SYGET (paramètres, lieux, référentiels, modules), référentiels INJS-LMD, synchronisation',
         icone: 'bi-sliders',
         chemin: '/syget/parametrage',
         droit: {
@@ -373,8 +377,8 @@ export const ARBORESCENCE = [
       {
         id: 'syget.simulation',
         libelle: 'Simulation',
-        description: 'Simulateur de dimensionnement, capacité et faisabilité',
-        icone: 'bi-bezier2',
+        description: 'Simulateur de dimensionnement SYGET et diagnostic de faisabilité',
+        icone: 'bi-calculator',
         chemin: '/syget/simulation',
         droit: {
           curp: ['edt.emploi_du_temps.generer'],
@@ -384,11 +388,11 @@ export const ARBORESCENCE = [
       {
         id: 'syget.administration',
         libelle: 'Administration',
-        description: 'Administration SYGET, rôles RBAC, interop et Outbox Présences QR',
+        description: 'Volumétrie SYGET, registre Interop des séances publiées, file Outbox Présences QR',
         icone: 'bi-shield-lock',
         chemin: '/syget/administration',
         droit: {
-          curp: ['edt.creneau.consulter'],
+          curp: ['edt.creneau.consulter', 'administration.journal.consulter'],
           legacy: [['web', 'operationnel']],
         },
       },

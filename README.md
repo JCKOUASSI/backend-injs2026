@@ -209,6 +209,38 @@ VITE_API_URL=https://api.domaine-injs.org/api docker compose up --build
 L'image backend lance automatiquement les migrations puis Gunicorn
 (`backend/entrypoint.sh` ; poser `RUN_MIGRATIONS=false` pour les exécuter séparément).
 
+### 4.5 SYGET (epdtinjs) — SSO et interop bidirectionnelle
+
+```bash
+./scripts/start_dev.sh syget      # application SYGET (epdtinjs) sur 0.0.0.0:8001
+./scripts/start_dev.sh            # frontend(3000) + backend(8000) + syget(8001) + cron
+cd backend && python manage.py tirer_evenements_syget   # sens retour, à la demande
+```
+
+Les menus SYGET s'ouvrent dans le hub INJS LMD (`/syget*`) **sans fenêtre de
+connexion** : le proxy `/syget-app/` transmet l'utilisateur INJS LMD connecté
+via l'en-tête `X-INJS-LMD-USER`, que le middleware SSO de SYGET honore quand
+`INJS_LMD_SSO_TRUSTED=1` (développement ; jamais en production). Aucune barre de
+navigation SYGET n'apparaît dans les fenêtres : la navigation reste portée par
+INJS LMD (menu latéral + accès directs du hub).
+
+La communication est bidirectionnelle :
+
+| Sens | Canal | Détail |
+|---|---|---|
+| INJS LMD → SYGET | proxy `/syget-app/` | fenêtres de menus en SSO, CSRF relayé (écritures fonctionnelles) |
+| INJS LMD → SYGET | pont Présences QR | `GET /api/presences/seances-edt/syget-publiees/` ; notification des pointages (scan, émargement, clôture) vers le registre SYGET |
+| SYGET → INJS LMD | **pull** | `manage.py tirer_evenements_syget` consomme `GET /api/interop/evenements/` puis acquitte ; lancé par la cible `cron` |
+| SYGET → INJS LMD | **push** | webhook signé HMAC-SHA256 `POST /api/interop/webhook/syget/` (en-têtes `X-SYGET-Signature`, `X-SYGET-Event-Type`, `X-Idempotency-Key`) |
+
+Les événements reçus sont tracés dans `SygetInboundEvent` (clé d'idempotence
+unique : push et pull peuvent coexister sans double intégration) et les séances
+publiées dans SYGET deviennent badgeables par Présences QR. Côté SYGET, le push
+s'active avec `PRESENCES_QR_WEBHOOK_URL` (**URL HTTPS exigée** par epdtinjs) et
+`PRESENCES_QR_WEBHOOK_SECRET` ; `scripts/start_dev.sh` génère un secret partagé
+dans `backend/.env` et le transmet à epdtinjs. Sans URL HTTPS (bac à sable), le
+canal pull couvre le même besoin.
+
 ---
 
 ## 5. Variables d'environnement
@@ -260,6 +292,9 @@ commité (le fichier `.env` est ignoré par Git).
 | `DEFAULT_FROM_EMAIL` | Adresse expéditrice | repli `noreply@…` (valeur d'exemple à surcharger) | Oui (si emails) |
 | `DJANGO_SUPERUSER_USERNAME` / `_EMAIL` / `_PASSWORD` | Superutilisateur créé en `post_migrate` | non créés | Non (initialisation) |
 | `INTER_PLATFORM_API_KEY` | Clé partagée avec le système partenaire synchronisé | vide | Oui si synchronisation activée |
+| `SYGET_UPSTREAM_URL` | Instance SYGET (epdtinjs) servie par le proxy `/syget-app/` | `http://127.0.0.1:8001` | Non (topologie) |
+| `INJS_LMD_SSO_USERNAME` | Utilisateur SYGET ouvert par le SSO si aucun utilisateur INJS LMD connecté | `admin` | Non (développement) |
+| `SYGET_WEBHOOK_SECRET` | Secret HMAC-SHA256 du webhook de réception SYGET (`POST /api/interop/webhook/syget/`) ; identique au `PRESENCES_QR_WEBHOOK_SECRET` de SYGET | vide = webhook désactivé (pull seul) | Oui si push activé |
 | `DEMO_ADMIN_AUTOLOGIN` | Auto-connexion admin en iframe de démo (**inerte sans `DEBUG=True`**, ADR-004) | désactivé | **Ne jamais activer en prod** |
 | `DEV_FRAME_ANCESTORS` | CSP d'iframe pour la démo (middleware chargé si `DEBUG`) | `*` | Non (démo) |
 

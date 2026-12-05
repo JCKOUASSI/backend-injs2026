@@ -313,3 +313,54 @@ class SyncOutboxEvent(models.Model):
     class Meta:
         db_table = "syget_sync_outbox_event"
         ordering = ["created_at", "id"]
+
+
+class SygetInboundEvent(models.Model):
+    """Événement SYGET (epdtinjs) reçu par INJS LMD — sens retour de l'interop.
+
+    Deux canaux d'entrée coexistent :
+
+    - ``PUSH`` : webhook signé HMAC-SHA256 (en-têtes ``X-SYGET-Signature``,
+      ``X-SYGET-Event-Type``, ``X-Idempotency-Key``) émis par
+      ``livrer_evenements_outbox_vers_presences_qr`` côté epdtinjs ;
+    - ``PULL`` : consommation du flux incrémental
+      ``GET /api/interop/evenements/`` puis acquittement
+      ``POST /api/interop/evenements/<id>/acquitter/``.
+
+    La clé d'idempotence fournie par SYGET garantit qu'un rejeu (push et pull
+    simultanés, ou relance après échec) n'intègre pas deux fois le même
+    événement côté INJS LMD.
+    """
+
+    class Canal(models.TextChoices):
+        PUSH = "PUSH", "Webhook signé (push)"
+        PULL = "PULL", "Flux incrémental (pull)"
+
+    class Statut(models.TextChoices):
+        INTEGRE = "INTEGRE", "Intégré"
+        IGNORE = "IGNORE", "Ignoré (doublon)"
+        ECHEC = "ECHEC", "Échec d'intégration"
+
+    idempotency_key = models.CharField(max_length=255, unique=True)
+    event_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    event_type = models.CharField(max_length=30, db_index=True)
+    seance_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    version = models.PositiveIntegerField(default=1)
+    canal = models.CharField(max_length=10, choices=Canal.choices, default=Canal.PUSH)
+    # Identifiant de l'événement dans l'outbox SYGET : curseur du flux pull.
+    source_event_id = models.BigIntegerField(null=True, blank=True, db_index=True)
+    payload = models.JSONField(default=dict, blank=True)
+    statut = models.CharField(
+        max_length=10, choices=Statut.choices, default=Statut.INTEGRE, db_index=True
+    )
+    message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "syget_inbound_event"
+        ordering = ["created_at", "id"]
+        verbose_name = "Événement SYGET entrant"
+        verbose_name_plural = "Événements SYGET entrants"
+
+    def __str__(self) -> str:
+        return f"{self.event_type} · {self.seance_uuid or '—'} ({self.canal})"
