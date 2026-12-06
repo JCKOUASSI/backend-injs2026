@@ -88,10 +88,10 @@ const MODULES = [
     icone: 'bi-sliders',
     sousVues: [
       // Capture de référence (2026-12-06) : la fenêtre Paramétrage montre
-      // TOUTES les sections empilées — une seule entrée, page complète.
+      // TOUTES les sections empilées — une seule entrée, page complète,
+      // AUCUNE pill de sous-vue (demande utilisateur 09:09). Les pages
+      // INJS-LMD restent accessibles par les boutons d'en-tête du fragment.
       { id: 'parametres', libelle: 'Paramétrage & référentiels', type: 'fenetre', chemin: '/syget-app/parametrage/' },
-      { id: 'referentiel-injs', libelle: 'Référentiels INJS-LMD & Géofence', type: 'fenetre', chemin: '/syget-app/injs-lmd/referentiel/' },
-      { id: 'synchronisation', libelle: 'Synchronisation Présences QR', type: 'fenetre', chemin: '/syget-app/injs-lmd/synchronisation/' },
     ],
   },
   {
@@ -406,9 +406,6 @@ function BarreFenetreSyget({ moduleLibelle, cheminCourant, cheminEntree, onRetou
           Retour au menu {moduleLibelle}
         </button>
       )}
-      <span className="small text-muted d-none d-md-inline ms-1">
-        Fenêtre SYGET — {moduleLibelle}
-      </span>
     </div>
   )
 }

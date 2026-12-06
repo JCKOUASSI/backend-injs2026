@@ -85,11 +85,11 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
     expect(screen.queryByRole('navigation', { name: 'Navigation SYGET' })).toBeNull()
   })
 
-  it('paramétrage : fenêtre COMPLETE sans ancre (capture de référence), sous-vues INJS-LMD pilotables', async () => {
+  it('paramétrage : fenêtre COMPLETE sans ancre ni pills de sous-vues (captures de référence)', () => {
     rendre('/syget/parametrage')
     expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/')
-    fireEvent.click(await screen.findByRole('tab', { name: 'Synchronisation Présences QR' }))
-    await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/injs-lmd/synchronisation/'))
+    expect(screen.queryAllByRole('tab')).toHaveLength(0)
+    expect(screen.queryByText(/Fenêtre SYGET —/)).toBeNull()
   })
 
   it('navigation interne du fragment → historique ?chemin= (arrière/avant)', async () => {
@@ -99,12 +99,10 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
   })
 
   it('changer de sous-vue purge le chemin de navigation interne', async () => {
-    rendre('/syget/parametrage?chemin=%2Fsyget-app%2Fparametrage%2Ftypes%2F1%2Fupdate%2F')
-    expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/types/1/update/')
-    fireEvent.click(screen.getByRole('tab', { name: 'Référentiels INJS-LMD & Géofence' }))
-    await waitFor(() =>
-      expect(fenetre().dataset.chemin).toBe('/syget-app/injs-lmd/referentiel/'),
-    )
+    rendre('/syget/auditeurs?chemin=%2Fsyget-app%2Fauditeurs%2F1%2Fupdate%2F')
+    expect(fenetre().dataset.chemin).toBe('/syget-app/auditeurs/1/update/')
+    fireEvent.click(screen.getByRole('tab', { name: 'Importer des étudiants' }))
+    await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/auditeurs/import/'))
   })
 
   it('formations → groupes : sélecteur natif + fragment de la formation choisie', async () => {
