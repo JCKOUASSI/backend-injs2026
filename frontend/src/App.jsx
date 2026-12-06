@@ -140,6 +140,7 @@ const CoursLmd = lazy(() => import('./pages/CoursLmd'))
 const EdtNew = lazy(() => import('./pages/EdtNew'))
 const GetInjsApp = lazy(() => import('./pages/getinjs/GetInjsApp'))
 const SygetHub = lazy(() => import('./pages/syget/SygetHub'))
+const SygetPrototype = lazy(() => import('./pages/syget/SygetPrototype'))
 const GenerationAnnuelle = lazy(() => import('./pages/getinjs/GenerationAnnuelle'))
 const Simulation = lazy(() => import('./pages/getinjs/Simulation'))
 const BenchV2 = lazy(() => import('./pages/getinjs/BenchV2'))
@@ -1029,6 +1030,15 @@ function App() {
           {/* Hub SYGET hybride : 7 modules exacts de SYGET-INJS ; chaque module
               porte ses sous-vues (fenêtres réelles via proxy SSO, panneaux natifs
               registre Interop / Outbox, sélecteurs pour pages contextuelles). */}
+          {/* Prototype A1 (intégration native) : fenêtres SYGET injectées en
+              fragments DOM (proxy X-INJS-LMD-FRAGMENT), sans iframe. */}
+          <Route path="/syget/prototype" element={
+            <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
+              <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                <SygetPrototype />
+              </Suspense>
+            </ProtectedRoute>
+          } />
           <Route path="/syget" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
               <SygetHub ongletInitial="accueil" />

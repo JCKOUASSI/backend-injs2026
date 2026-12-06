@@ -199,12 +199,151 @@ _EMBED_EXPORT_SCRIPT = (
 )
 
 
-def _rewrite_html(html: bytes) -> bytes:
+# ── Prototype A1 : mode fragment (intégration native INJS LMD) ────────────
+# L'hôte React (<FenetreSyget>) demande le mode fragment via l'en-tête
+# X-INJS-LMD-FRAGMENT: 1. Le proxy transforme la page SYGET (rendue en mode
+# fenêtre embarquée : sidebar + topbar déjà retirées par epdtinjs) en un
+# fragment injectable dans le DOM :
+#   - extraction du contenu (<main>), des modales et des scripts de page ;
+#   - CSS (global + extra_css) rescopé sous .syget-fragment ;
+#   - librairies vendor avec src retirées (Bootstrap, jQuery, flatpickr) :
+#     l'hôte React les charge une fois et fournit le runtime d'interception.
+# Additif et réversible : sans l'en-tête, la page complète est servie telle
+# quelle. Les 324 routes admin Django/Unfold sont EXCLUES du prototype
+# (traitement spécifique documenté), conformément au cahier des charges §3.
+FRAGMENT_HEADER = "HTTP_X_INJS_LMD_FRAGMENT"
+
+_STYLE_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.DOTALL | re.IGNORECASE)
+_SCRIPT_RE = re.compile(r"<script([^>]*)>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+_MAIN_RE = re.compile(r"<main\b[^>]*>(.*)</main>", re.DOTALL | re.IGNORECASE)
+_CSS_AT_RE = re.compile(r"@(media|supports|document|layer|scope|container)\b", re.IGNORECASE)
+
+
+def _scoper_selecteurs_css(css: str) -> str:
+    """Préfixe les sélecteurs CSS par `.syget-fragment` (règle par règle).
+
+    Transformation volontairement conservative : règles @at préservées avec
+    rescopage de leur contenu, sélecteurs html/body/:root repliés sur le
+    conteneur. Le prototype préfère un style imparfaitement scopé à du CSS
+    cassé ; les cas limites sont documentés au rapport A1.
+    """
+    sorties = []
+    i, n = 0, len(css)
+
+    def _fin_bloc(chaine, debut):
+        """Index de l'accolade fermante appariée (profondeur 0), ou -1."""
+        profondeur = 0
+        for j in range(debut, len(chaine)):
+            if chaine[j] == "{":
+                profondeur += 1
+            elif chaine[j] == "}":
+                profondeur -= 1
+                if profondeur == 0:
+                    return j
+        return -1
+
+    while i < n:
+        ouvre = css.find("{", i)
+        if ouvre == -1:
+            sorties.append(css[i:])
+            break
+        selecteurs = css[i:ouvre]
+        ferme = _fin_bloc(css, ouvre)
+        if ferme == -1:
+            sorties.append(css[i:])
+            break
+        corps = css[ouvre + 1:ferme]
+        if selecteurs.strip().startswith("@"):
+            if _CSS_AT_RE.search(selecteurs):
+                sorties.append(selecteurs + "{" + _scoper_selecteurs_css(corps) + "}")
+            else:
+                sorties.append(selecteurs + "{" + corps + "}")
+        elif re.search(r"\b(from|to)\s*\{|\d+%", corps):
+            # Contenu de @keyframes : étapes d'animation, à ne pas rescoper.
+            sorties.append(selecteurs + "{" + corps + "}")
+        else:
+            parties = [x.strip() for x in selecteurs.split(",") if x.strip()]
+            scopees = []
+            for partie in parties:
+                if re.match(r"^(html|body|:root)(\b|\.|#|\[|:|\s|$)", partie, re.IGNORECASE):
+                    scopees.append(".syget-fragment")
+                else:
+                    scopees.append(".syget-fragment " + partie)
+            sorties.append(", ".join(scopees) + " {" + corps + "}")
+        i = ferme + 1
+    return "".join(sorties)
+
+
+def _construire_fragment(html: str) -> str:
+    """Extrait de la page SYGET un fragment injectable dans le DOM React."""
+    # 1) Styles : globaux (<head>) + extra_css (corps), rescopés.
+    entete = ""
+    m_head = re.search(r"<head\b[^>]*>(.*)</head>", html, re.DOTALL | re.IGNORECASE)
+    if m_head:
+        entete = m_head.group(1)
+    css = "\n".join(m.group(1) for m in _STYLE_RE.finditer(entete))
+    corps_html = html[m_head.end():] if m_head else html
+    css_corps = "\n".join(m.group(1) for m in _STYLE_RE.finditer(corps_html))
+
+    # 2) Contenu : dernier <main>…</main> (la page n'en porte qu'un).
+    contenu = ""
+    mains = list(_MAIN_RE.finditer(corps_html))
+    if mains:
+        contenu = mains[-1].group(1)
+
+    # 3) Modales : page_modals + modale de confirmation globale. Bootstrap 5
+    #    les accepte hors <body> direct ; l'hôte React les ré-ancre si besoin.
+    modales = []
+    for m in re.finditer(
+        r'<div class="modal[^"]*"[^>]*id="(page[^"]*|[^"]*Modal[^"]*)"', corps_html
+    ):
+        debut = m.start()
+        profondeur, i = 0, debut
+        while i < len(corps_html):
+            ouvre = corps_html.find("<div", i)
+            ferme = corps_html.find("</div>", i)
+            if ferme == -1:
+                break
+            if ouvre != -1 and ouvre < ferme:
+                profondeur += 1
+                i = ouvre + 4
+            else:
+                profondeur -= 1
+                i = ferme + 6
+                if profondeur == 0:
+                    modales.append(corps_html[debut:i])
+                    break
+
+    # 4) Scripts : inline conservés (init flatpickr, modale de confirmation,
+    #    extra_js) ; vendor avec src retirés (chargés une fois par l'hôte).
+    scripts_inline = []
+    for m in _SCRIPT_RE.finditer(corps_html):
+        attrs, body = m.group(1), m.group(2)
+        if "src=" not in attrs and body.strip():
+            scripts_inline.append(body)
+
+    morceaux = []
+    tout_css = (css + "\n" + css_corps).strip()
+    if tout_css:
+        morceaux.append("<style data-syget-fragment>\n" + _scoper_selecteurs_css(tout_css) + "\n</style>")
+    morceaux.append('<div class="syget-fragment">\n' + contenu + "\n</div>")
+    morceaux.extend(modales)
+    for script in scripts_inline:
+        morceaux.append("<script data-syget-inline>\n" + script + "\n</script>")
+    # Export PDF/Excel : le gestionnaire blob du proxy est conservé en mode
+    # fragment (l'hôte React ré-exécute les scripts inline à l'injection).
+    morceaux.append(_EMBED_EXPORT_SCRIPT)
+    return "\n".join(morceaux)
+
+
+def _rewrite_html(html: bytes, mode_fragment: bool = False) -> bytes:
     try:
         text = html.decode("utf-8")
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
+    if mode_fragment:
+        return _construire_fragment(text).encode("utf-8")
     if "</head>" in text:
         text = text.replace("</head>", _EMBED_HIDE_NAV_CSS + "</head>", 1)
     if "</body>" in text:
@@ -246,6 +385,10 @@ def syget_proxy(request, subpath: str = ""):
     # SSO : l'utilisateur INJS LMD connecté est transmis à SYGET pour
     # éviter toute fenêtre de connexion dans le hub (menus directs).
     headers[SSO_HEADER] = _sso_username(request)
+    # Prototype A1 : mode fragment demandé par l'hôte React <FenetreSyget>.
+    mode_fragment = (request.META.get(FRAGMENT_HEADER) or "").strip() == "1"
+    if mode_fragment:
+        headers["X-INJS-LMD-FRAGMENT"] = "1"
 
     # CSRF : relayer l'en-tête du navigateur (X-CSRFToken) — sinon le déduire du
     # cookie csrftoken — pour que les écritures passent dans l'iframe. Sans cela,
@@ -295,6 +438,32 @@ def syget_proxy(request, subpath: str = ""):
             status=502,
         )
 
+    # Mode fragment : suivre les redirections (302 après POST de formulaire…)
+    # côté proxy pour que l'hôte React reçoive directement le fragment final ;
+    # l'URL effective est exposée via X-SYGET-Fragment-URL pour la
+    # synchronisation de l'historique navigateur côté React.
+    suivi_fragment = None
+    if mode_fragment and status in (301, 302, 303, 307, 308):
+        for _ in range(6):
+            location = resp_headers.get("Location") if resp_headers else None
+            if not location:
+                break
+            if location.startswith("/"):
+                location = SYGET_UPSTREAM + location
+            elif not location.startswith(SYGET_UPSTREAM):
+                break
+            req_suivi = urllib.request.Request(location, headers=headers, method="GET")
+            try:
+                resp = opener.open(req_suivi, timeout=180)
+                status, raw, resp_headers = resp.status, resp.read(), resp.headers
+            except urllib.error.HTTPError as err:
+                status, raw, resp_headers = err.code, err.read(), err.headers
+            except Exception:
+                break
+            suivi_fragment = location[len(SYGET_UPSTREAM):]
+            if status not in (301, 302, 303, 307, 308):
+                break
+
     content_type = resp_headers.get("Content-Type", "text/html; charset=utf-8")
     if "application/pdf" in content_type and status == 200 and raw:
         _PDF_CACHE[cache_key] = (resp_headers.get("Content-Disposition", ""), raw)
@@ -310,7 +479,7 @@ def syget_proxy(request, subpath: str = ""):
             resp_png["X-Frame-Options"] = "SAMEORIGIN"
             return resp_png
     if "text/html" in content_type:
-        raw = _rewrite_html(raw)
+        raw = _rewrite_html(raw, mode_fragment=mode_fragment)
 
     django_resp = HttpResponse(raw, status=status, content_type=content_type)
     for key, val in resp_headers.items():
@@ -344,4 +513,8 @@ def syget_proxy(request, subpath: str = ""):
                     samesite="None" if is_https else "Lax",
                 )
     django_resp["X-Frame-Options"] = "SAMEORIGIN"
+    if mode_fragment and suivi_fragment:
+        django_resp["X-SYGET-Fragment-URL"] = suivi_fragment
+        if django_resp.has_header("Location"):
+            del django_resp["Location"]
     return django_resp

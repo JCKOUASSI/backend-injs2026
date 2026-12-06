@@ -657,3 +657,82 @@ class SygetProxyRewriteTests(TestCase):
         sorti = _rewrite_html(b'<a href="/syget-app/formations/">x</a>').decode()
         self.assertIn('href="/syget-app/formations/"', sorti)
         self.assertNotIn("/syget-app/syget-app/", sorti)
+
+
+class SygetModeFragmentTests(TestCase):
+    """Prototype A1 — mode fragment : transformation de la page SYGET en
+    fragment injectable dans le DOM React (intégration native, sans iframe)."""
+
+    PAGE = (
+        "<!DOCTYPE html><html><head>"
+        "<style>.card { border: 1px; } body { background: #fff; } "
+        "@media (max-width: 992px) { .app-shell { padding: 10px; } }</style>"
+        "</head><body>"
+        '<div class="app-shell"><div class="app-main">'
+        '<main class="content-wrap"><h1>Planning</h1>'
+        '<form method="post" action="/formations/1/edit/">'
+        '<input name="csrfmiddlewaretoken" value="tok"/></form></main></div></div>'
+        '<div class="modal fade" id="globalConfirmModal"><div class="modal-dialog">'
+        '<div class="modal-content"><div class="modal-body">x</div></div></div></div>'
+        '<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>'
+        "<script>flatpickr.localize();</script>"
+        "</body></html>"
+    )
+
+    def test_fragment_sans_html_ni_chrome(self):
+        from syget.proxy_views import _construire_fragment
+
+        frag = _construire_fragment(self.PAGE)
+        self.assertNotIn("<!DOCTYPE", frag)
+        self.assertNotIn("<html", frag)
+        self.assertNotIn("<head>", frag)
+        self.assertIn('<div class="syget-fragment">', frag)
+        self.assertIn("<h1>Planning</h1>", frag)
+
+    def test_fragment_css_rescope_sous_le_conteneur(self):
+        from syget.proxy_views import _scoper_selecteurs_css
+
+        scope = _scoper_selecteurs_css(".card { border: 1px; } body { background: #fff; }")
+        self.assertIn(".syget-fragment .card {", scope)
+        self.assertIn(".syget-fragment { background: #fff; }", scope)
+
+    def test_fragment_media_query_rescopee(self):
+        from syget.proxy_views import _scoper_selecteurs_css
+
+        scope = _scoper_selecteurs_css("@media (max-width: 992px) { .app-shell { padding: 10px; } }")
+        self.assertIn("@media (max-width: 992px)", scope)
+        self.assertIn(".syget-fragment .app-shell", scope)
+
+    def test_fragment_vendor_retires_scripts_inline_conserves(self):
+        from syget.proxy_views import _construire_fragment
+
+        frag = _construire_fragment(self.PAGE)
+        self.assertNotIn("bootstrap.bundle.min.js", frag)
+        self.assertIn("flatpickr.localize();", frag)
+
+    def test_fragment_modale_confirmation_conservee(self):
+        from syget.proxy_views import _construire_fragment
+
+        frag = _construire_fragment(self.PAGE)
+        self.assertIn('id="globalConfirmModal"', frag)
+
+    def test_fragment_gestionnaire_exports_conserve(self):
+        from syget.proxy_views import _construire_fragment
+
+        frag = _construire_fragment(self.PAGE)
+        self.assertIn("syget-export-modal", frag)
+
+    def test_rewrite_sans_le_header_fragment_inchange(self):
+        """Additif et réversible : sans mode fragment, page complète intacte."""
+        from syget.proxy_views import _rewrite_html
+
+        sorti = _rewrite_html(self.PAGE.encode("utf-8")).decode()
+        self.assertIn("<!DOCTYPE", sorti)
+        self.assertIn("bootstrap.bundle.min.js", sorti)
+
+    def test_urls_du_fragment_prefixees_syget_app(self):
+        from syget.proxy_views import _rewrite_html, _construire_fragment
+
+        relu = _rewrite_html(self.PAGE.encode("utf-8"), mode_fragment=True).decode()
+        self.assertIn('action="/syget-app/formations/1/edit/"', relu)
+        self.assertNotIn('action="/formations/', relu)
