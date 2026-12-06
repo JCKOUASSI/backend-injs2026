@@ -190,6 +190,42 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
     })
   })
 
+  it('administration : enveloppe api {data,status} réelle → panneaux rendus sans crash', async () => {
+    // Régression utilisateur : « t.map is not a function » — le helper api
+    // renvoie { data, status } ; commeListe doit extraire le tableau.
+    sygetApi.getInteropSeances.mockResolvedValue({
+      status: 200,
+      data: {
+        count: 1,
+        seances: [
+          {
+            seance_uuid: 'uuid-1',
+            version: 1,
+            statut: 'PUBLIEE',
+            etat_pointage: 'AUCUN',
+            contexte_academique: { formation: { intitule: 'FAC' }, module: { titre: 'APS' } },
+            programmation: { date: '2026-11-02', heure_debut: '08:00', heure_fin: '12:00' },
+            enseignant: { nom: 'K', prenom: 'J' },
+          },
+        ],
+      },
+    })
+    sygetApi.getOutboxEvents.mockResolvedValue({ status: 200, data: { count: 0, evenements: [] } })
+    rendre('/syget/administration')
+    expect(await screen.findByText('FAC')).toBeTruthy()
+    expect(screen.getByText('File vide : aucun événement en attente.')).toBeTruthy()
+  })
+
+  it('sélecteur : enveloppe api {data,status} réelle → pills de formations rendues', async () => {
+    sygetApi.getFormations.mockResolvedValue({
+      status: 200,
+      data: { count: 1, formations: [{ id: 7, intitule: 'Licence ENVELOPPE' }] },
+    })
+    rendre('/syget/formations?sous=groupes')
+    await screen.findByRole('button', { name: 'Licence ENVELOPPE' })
+    expect(fenetre().dataset.chemin).toBe('/syget-app/groupes/formation/7/')
+  })
+
   it('panneaux natifs : dépublication câblée sur le service', async () => {
     sygetApi.getInteropSeances.mockResolvedValue({
       count: 1,

@@ -119,8 +119,31 @@ const MODULES = [
 /** Chemins historiques renommés : /syget/etudiants → Auditeurs, etc. */
 const ALIAS = { etudiants: 'auditeurs', enseignants: 'formateurs' }
 
-/** normalise une réponse paginée ou liste brute */
-const commeListe = (x) => (Array.isArray(x) ? x : x?.results ?? x?.data?.results ?? x?.data ?? [])
+/**
+ * Normalise une réponse d'API en liste : enveloppe du helper `api`
+ * (`{ data, status }`), pagination DRF (`results`), clés de payload
+ * (`seances`, `evenements`, `formations`, `groupes`…) ou liste brute.
+ * Retourne TOUJOURS un tableau — un payload inattendu ne peut plus faire
+ * planter un `.map` (régression « Administration » : t.map is not a function).
+ */
+const commeListe = (x) => {
+  const candidats = [
+    x,
+    x?.seances,
+    x?.evenements,
+    x?.formations,
+    x?.groupes,
+    x?.results,
+    x?.data,
+    x?.data?.seances,
+    x?.data?.evenements,
+    x?.data?.formations,
+    x?.data?.groupes,
+    x?.data?.results,
+  ]
+  for (const c of candidats) if (Array.isArray(c)) return c
+  return []
+}
 
 /** URL de la fenêtre : query SSO avant l'ancre d'onglet, jamais l'inverse. */
 function srcFenetre(sousVue, utilisateur) {
@@ -138,7 +161,7 @@ function PanneauRegistre() {
     setErreur('')
     sygetApi
       .getInteropSeances()
-      .then((r) => setSeances(commeListe(r?.seances ?? r)))
+      .then((r) => setSeances(commeListe(r)))
       .catch(() => setErreur('Registre Interop injoignable.'))
   }
   useEffect(charger, [])
@@ -232,7 +255,7 @@ function PanneauOutbox() {
     setErreur('')
     sygetApi
       .getOutboxEvents(nonConsommes)
-      .then((r) => setEvenements(commeListe(r?.evenements ?? r)))
+      .then((r) => setEvenements(commeListe(r)))
       .catch(() => setErreur('File Outbox injoignable.'))
   }
   useEffect(() => {
