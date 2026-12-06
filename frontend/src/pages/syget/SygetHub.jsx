@@ -343,7 +343,7 @@ function PanneauOutbox() {
   )
 }
 
-function SelecteurFenetre({ sousVue, utilisateur, onNavigue, chemin, onChoix }) {
+function SelecteurFenetre({ sousVue, utilisateur, onNavigue, chemin, onChoix, ancre }) {
   const [elements, setElements] = useState(null)
   const [choix, setChoix] = useState(null)
   const [erreur, setErreur] = useState('')
@@ -400,6 +400,7 @@ function SelecteurFenetre({ sousVue, utilisateur, onNavigue, chemin, onChoix }) 
           chemin={cheminFenetre}
           utilisateur={utilisateur}
           onNavigue={onNavigue}
+          ancre={ancre}
         />
       )}
     </div>
@@ -483,6 +484,9 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
 
   const utilisateur = (user?.username || '').trim()
   const avecPanneaux = moduleCourant.id === 'administration'
+  // Ancre d'arrivée (ex. badge « Alimente SYGET » du Tableau de bord
+  // Référentiels : /syget/parametrage#types-formation).
+  const ancreUrl = location.hash?.startsWith('#') ? location.hash : ''
 
   return (
     <div className="d-flex flex-column gap-2" style={{ minHeight: 0 }}>
@@ -535,6 +539,7 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
           chemin={cheminFragment}
           utilisateur={utilisateur}
           onNavigue={onNavigue}
+          ancre={ancreUrl}
         />
       )}
       {sousVueActive.type === 'selecteur' && (
@@ -545,6 +550,7 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
           onNavigue={onNavigue}
           chemin={searchParams.get('chemin')}
           onChoix={(c) => majParametres({ chemin: c })}
+          ancre={ancreUrl}
         />
       )}
 

@@ -23,8 +23,8 @@ vi.mock('../../services/syget', () => ({
 // Sonde du runtime fragment : capture le chemin SYGET demandé et permet de
 // simuler la navigation interne (onNavigue ← X-SYGET-Fragment-URL du proxy).
 vi.mock('./FenetreSyget', () => ({
-  default: ({ chemin, utilisateur, onNavigue }) => (
-    <div data-testid="fenetre-syget" data-chemin={chemin} data-utilisateur={utilisateur}>
+  default: ({ chemin, utilisateur, onNavigue, ancre }) => (
+    <div data-testid="fenetre-syget" data-chemin={chemin} data-utilisateur={utilisateur} data-ancre={ancre || ''}>
       <button type="button" onClick={() => onNavigue?.('/syget-app/formations/3/')}>
         simuler-navigation-interne
       </button>
@@ -224,6 +224,11 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
     rendre('/syget/formations?sous=groupes')
     await screen.findByRole('button', { name: 'Licence ENVELOPPE' })
     expect(fenetre().dataset.chemin).toBe('/syget-app/groupes/formation/7/')
+  })
+
+  it('ancre d’arrivée inter-hubs : transmise à la fenêtre (#types-formation)', () => {
+    rendre('/syget/parametrage#types-formation')
+    expect(fenetre().dataset.ancre).toBe('#types-formation')
   })
 
   it('panneaux natifs : dépublication câblée sur le service', async () => {

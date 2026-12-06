@@ -100,7 +100,7 @@ function cookieCsrf() {
   return m ? decodeURIComponent(m[1]) : ''
 }
 
-export default function FenetreSyget({ chemin, utilisateur = '', onNavigue, onError }) {
+export default function FenetreSyget({ chemin, utilisateur = '', onNavigue, onError, ancre = '' }) {
   const conteneurRef = useRef(null)
   const [etat, setEtat] = useState('chargement') // chargement | pret | erreur
   const [erreur, setErreur] = useState('')
@@ -141,6 +141,25 @@ export default function FenetreSyget({ chemin, utilisateur = '', onNavigue, onEr
     if (window.htmx?.process) window.htmx.process(racine)
   }, [])
 
+  // Défilement vers une ancre de section (liaisons Référentiels → Paramétrage) :
+  // une seule fois, dès que la cible existe dans le fragment injecté.
+  const ancreFaite = useRef(false)
+  const defilerAncre = useCallback(() => {
+    if (!ancre || ancreFaite.current) return
+    const conteneur = conteneurRef.current
+    if (!conteneur) return
+    let cible = null
+    try {
+      cible = conteneur.querySelector(ancre)
+    } catch {
+      cible = null
+    }
+    if (cible) {
+      ancreFaite.current = true
+      cible.scrollIntoView({ behavior: 'instant', block: 'start' })
+    }
+  }, [ancre])
+
   const injecter = useCallback(
     (html, urlEffective) => {
       const conteneur = conteneurRef.current
@@ -157,9 +176,15 @@ export default function FenetreSyget({ chemin, utilisateur = '', onNavigue, onEr
       }
       setEtat('pret')
       setErreur('')
+      defilerAncre()
     },
-    [executerScripts, onNavigue],
+    [executerScripts, onNavigue, defilerAncre],
   )
+
+  // L'ancre peut arriver après le premier rendu (navigation inter-hubs).
+  useEffect(() => {
+    if (etat === 'pret') defilerAncre()
+  }, [ancre, etat, defilerAncre])
 
   const charger = useCallback(
     async (cheminSyget, { methode = 'GET', corps = null, jetonCsrf = '' } = {}) => {

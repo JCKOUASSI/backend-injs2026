@@ -299,6 +299,17 @@ export default function TableauDeBordReferentiels() {
                       </span>
                     )}
                   </div>
+                  {entree.liaison_syget && (
+                    <p className="ref-carte-liaison">
+                      <i className="bi bi-plug-fill" aria-hidden="true"></i>
+                      <Link
+                        to={`/syget/parametrage#${entree.liaison_syget.ancre}`}
+                        title={`Alimente la section « ${entree.liaison_syget.section} » du Paramétrage du hub SYGET`}
+                      >
+                        Alimente SYGET › Paramétrage › {entree.liaison_syget.section}
+                      </Link>
+                    </p>
+                  )}
                   <footer className="ref-carte-pied">
                     <span className={`ref-etat ref-etat--${etat.niveau}`}>
                       <i className={`bi ${etat.icone}`} aria-hidden="true"></i>

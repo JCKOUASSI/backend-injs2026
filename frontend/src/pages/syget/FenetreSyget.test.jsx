@@ -70,6 +70,19 @@ describe('FenetreSyget — injection du fragment Django (prototype A1)', () => {
     expect(screen.getByTestId('fenetre-syget').dataset.etat).toBe('pret')
   })
 
+  it('ancre : défilement vers la section ciblée après injection', async () => {
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        reponseFragment('<div class="syget-fragment"><main><section id="cible">Bloc</section></main></div>'),
+      ),
+    )
+    rendre({ ancre: '#cible' })
+    await waitFor(() => expect(spy).toHaveBeenCalled())
+    spy.mockRestore()
+  })
+
   it('navigation successive : ré-exécution sans « already been declared »', async () => {
     // Régression du bug utilisateur : la 2e injection ré-exécutait les const
     // en portée globale → SyntaxError « Identifier … has already been declared ».

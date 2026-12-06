@@ -139,6 +139,7 @@
     <div class="card-header d-flex justify-content-between align-items-center py-3 px-4"
          style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);color:white;">
       <h5 class="mb-0"><i class="bi bi-tag-fill me-2"></i>Types de formation</h5>
+      {% include "_liaison_referentiels.html" with libelle="Types de formation" %}
       <button class="btn btn-sm btn-light fw-semibold" data-bs-toggle="modal" data-bs-target="#modalTypeCreate">
         <i class="bi bi-plus me-1"></i>Ajouter
       </button>
@@ -242,6 +243,7 @@
   <div id="modules" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;">
     <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#0a2540,#0284c7);color:white;">
       <h5 class="mb-0"><i class="bi bi-journal-bookmark-fill me-2"></i>Modules</h5>
+      {% include "_liaison_referentiels.html" with libelle="Modules" %}
     </div>
     <div class="card-body">
       <div class="table-responsive mb-4 modules-table-wrap">
@@ -385,8 +387,9 @@
                   {% if not ctx.stats.nb_niveaux_academiques_actifs %}Aucun niveau actif n'est disponible : vérifiez le référentiel INJS.{% endif %}
                 </small>
               </fieldset>
-              <fieldset class="border rounded px-2 py-1 mt-2 bg-white" aria-describedby="semestres-association-help">
+              <fieldset class="border rounded px-2 py-1 mt-2 bg-white" id="semestres" style="scroll-margin-top: 5rem;" aria-describedby="semestres-association-help">
                 <legend class="small fw-semibold text-muted mb-1 float-none w-auto">Semestres</legend>
+                {% include "_liaison_referentiels.html" with libelle="Semestres" %}
                 <div class="d-flex flex-wrap gap-2">
                   {% for choice in module_type_form.semestres_cibles %}
                     <div class="form-check form-check-inline m-0">
@@ -402,9 +405,10 @@
                 </small>
               </fieldset>
               </div>
-              <div style="width:120px;">
+              <div style="width:120px;scroll-margin-top: 5rem;" id="volumes">
                 <label for="{{ module_type_form.volume_horaire_defaut.id_for_label }}" class="form-label small fw-semibold mb-1">Volume (h)</label>
                 {{ module_type_form.volume_horaire_defaut }}
+                {% include "_liaison_referentiels.html" with libelle="Volume horaire" %}
               </div>
               <button type="submit" class="btn btn-primary text-nowrap px-3"
                       {% if not perms.parametrage.add_moduletypeformation or not ctx.stats.nb_modules_actifs %}disabled{% endif %}>
@@ -501,6 +505,7 @@
       <div class="card shadow-sm h-100">
         <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#b45309,#f59e0b);color:white;">
           <h5 class="mb-0"><i class="bi bi-mortarboard-fill me-2"></i>Niveaux académiques INJS</h5>
+          {% include "_liaison_referentiels.html" with libelle="Niveaux" %}
         </div>
         <div class="card-body">
           <p class="text-muted small mb-3">
@@ -545,10 +550,11 @@
     </div>
 
     <!-- Section 4 : Vagues -->
-    <div class="col-md-6">
+    <div class="col-md-6" id="vagues" style="scroll-margin-top: 5rem;">
       <div class="card shadow-sm h-100">
         <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#5b21b6,#8b5cf6);color:white;">
           <h5 class="mb-0"><i class="bi bi-calendar-range-fill me-2"></i>Vagues</h5>
+          {% include "_liaison_referentiels.html" with libelle="Vagues" %}
         </div>
         <div class="card-body">
           <div class="d-flex flex-wrap gap-2 mb-3">
@@ -588,6 +594,8 @@
     <div class="card-header py-3 px-4"
          style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:white;">
       <h5 class="mb-0"><i class="bi bi-building me-2"></i>Lieux pédagogiques</h5>
+      {% include "_liaison_referentiels.html" with libelle="Bâtiments" %}
+      {% include "_liaison_referentiels.html" with libelle="Salles" %}
     </div>
     <div class="card-body">
       <!-- Vue d'ensemble conforme à la fenêtre de production -->

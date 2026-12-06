@@ -123,8 +123,18 @@ class TestFenetreParametrageSectionsEmpilees:
     def test_ancres_de_sections_conservees(self, client_staff):
         corps = client_staff.get(reverse("parametrage:index")).content.decode()
         for ancre in ("types-formation", "modules", "lieux-pedagogiques",
-                      "parametres-formation", "parametres-defaut"):
+                      "parametres-formation", "parametres-defaut",
+                      "niveaux-academiques", "vagues", "semestres", "volumes"):
             assert f'id="{ancre}"' in corps
+
+    def test_pills_de_provenance_referentiels(self, client_staff):
+        """Chaque section sourcée affiche son lien vers le Tableau de bord
+        du hub Référentiels INJS LMD (contrat docs/liaisons-referentiels-syget.md)."""
+        corps = client_staff.get(reverse("parametrage:index")).content.decode()
+        for libelle in ("Types de formation", "Modules", "Volume horaire",
+                        "Niveaux", "Semestres", "Vagues", "Bâtiments", "Salles"):
+            assert f"Source : Référentiels › Tableau de bord › {libelle}" in corps
+        assert corps.count('class="liaison-ref-pill"') == 8
 
 
 class TestTextesVisiblesFenetresSyget:

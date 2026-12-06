@@ -863,3 +863,16 @@
 .ref-export:focus-visible { outline: 3px solid #1d4fbf; outline-offset: 2px; }
 .ref-export:disabled { opacity: .55; cursor: wait; }
 @media (prefers-reduced-motion: reduce) { .ref-export { transition: none; } }
+
+/* Liaison déclarative vers le Paramétrage du hub SYGET (registre backend). */
+.ref-carte-liaison {
+  display: flex; align-items: center; gap: .4rem;
+  margin: .35rem 0 0;
+  font-size: .78rem;
+}
+.ref-carte-liaison > .bi { color: #0284c7; }
+.ref-carte-liaison a {
+  color: #0284c7; text-decoration: none;
+  border-bottom: 1px dotted rgba(2, 132, 199, .5);
+}
+.ref-carte-liaison a:hover { border-bottom-style: solid; }
