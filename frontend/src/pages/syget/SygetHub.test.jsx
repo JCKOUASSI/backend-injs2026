@@ -1,7 +1,8 @@
-// Hub SYGET : navigation portée par le hub (barre latérale native, mêmes
-// 7 modules exacts + Livrables), fenêtres SYGET embarquées SANS nav bar.
+// Hub SYGET — module natif d'INJS LMD (étape A2) : rendu dans le Layout
+// institutionnel (posé par App.jsx), fenêtres injectées en fragments Django
+// (FenetreSyget), AUCUNE iframe ni barre latérale SYGET indépendante.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('../../context/AuthContext', () => ({
@@ -19,6 +20,18 @@ vi.mock('../../services/syget', () => ({
   },
 }))
 
+// Sonde du runtime fragment : capture le chemin SYGET demandé et permet de
+// simuler la navigation interne (onNavigue ← X-SYGET-Fragment-URL du proxy).
+vi.mock('./FenetreSyget', () => ({
+  default: ({ chemin, utilisateur, onNavigue }) => (
+    <div data-testid="fenetre-syget" data-chemin={chemin} data-utilisateur={utilisateur}>
+      <button type="button" onClick={() => onNavigue?.('/syget-app/formations/3/')}>
+        simuler-navigation-interne
+      </button>
+    </div>
+  ),
+}))
+
 import SygetHub, { MODULES_SYGET } from './SygetHub.jsx'
 import sygetApi from '../../services/syget'
 
@@ -30,9 +43,9 @@ function rendre(route) {
   )
 }
 
-const fenetre = (container) => container.querySelector('iframe')
+const fenetre = () => screen.getByTestId('fenetre-syget')
 
-describe('hub SYGET — fenêtres sans nav bar, navigation portée par le hub', () => {
+describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', () => {
   beforeEach(() => {
     sygetApi.getInteropSeances.mockResolvedValue({ count: 0, seances: [] })
     sygetApi.getOutboxEvents.mockResolvedValue({ count: 0, evenements: [] })
@@ -47,57 +60,73 @@ describe('hub SYGET — fenêtres sans nav bar, navigation portée par le hub', 
     ['/formations', '/syget-app/formations/'],
     ['/auditeurs', '/syget-app/auditeurs/'],
     ['/formateurs', '/syget-app/formations/formateurs/'],
-    ['/parametrage', '/syget-app/parametrage/'], // + ancre #pane-parametres (sous-vue par défaut)
+    ['/parametrage', '/syget-app/parametrage/#pane-parametres'],
     ['/simulation', '/syget-app/simulation/'],
     ['/administration', '/syget-app/admin/'],
     ['/livrables', '/syget-app/livrables/'],
-  ])('route /syget%s → fenêtre %s avec SSO', (_seg, chemin) => {
-    const { container } = rendre(`/syget${_seg}`)
-    const iframe = fenetre(container)
-    expect(iframe).not.toBeNull()
-    const src = iframe.getAttribute('src')
-    expect(src.startsWith(`${chemin}?injs_user=admin`)).toBe(true)
+  ])('route /syget%s → fragment %s (SSO porté par FenetreSyget)', (_seg, chemin) => {
+    rendre(`/syget${_seg}`)
+    expect(fenetre().dataset.chemin).toBe(chemin)
+    expect(fenetre().dataset.utilisateur).toBe('admin')
   })
 
   it.each([
     ['/syget/etudiants', '/syget-app/auditeurs/'],
     ['/syget/enseignants', '/syget-app/formations/formateurs/'],
   ])('alias %s → %s', (route, chemin) => {
-    const { container } = rendre(route)
-    expect(fenetre(container).getAttribute('src')).toBe(`${chemin}?injs_user=admin`)
+    rendre(route)
+    expect(fenetre().dataset.chemin).toBe(chemin)
   })
 
-  it('barre latérale native : les 7 modules SYGET + Livrables, module actif marqué', () => {
-    rendre('/syget/formations')
-    const nav = screen.getByRole('navigation', { name: 'Navigation SYGET' })
-    const liens = within(nav).getAllByRole('link')
-    const modules = MODULES_SYGET.filter((m) => m.id !== 'livrables')
-    modules.forEach((m) => {
-      expect(within(nav).getByRole('link', { name: new RegExp(m.libelle) })).toBeTruthy()
-    })
-    const actif = within(nav).getByRole('link', { name: /Formations/ })
-    expect(actif.getAttribute('aria-current')).toBe('page')
-    expect(liens.length).toBeGreaterThanOrEqual(modules.length + 1) // + Livrables (+ marque, retour)
+  it('aucune iframe ni barre latérale SYGET indépendante', () => {
+    const { container } = rendre('/syget/formations')
+    expect(container.querySelector('iframe')).toBeNull()
+    expect(container.querySelector('aside')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Navigation SYGET' })).toBeNull()
   })
 
   it('paramétrage : ancre d’onglet APRÈS la query SSO, sous-vues pilotables', async () => {
-    const { container, findByRole } = rendre('/syget/parametrage')
-    expect(fenetre(container).getAttribute('src')).toBe('/syget-app/parametrage/?injs_user=admin#pane-parametres')
-    const ongletLieux = await findByRole('tab', { name: '2. Sites, Bâtiments & Salles' })
-    ongletLieux.click()
-    await vi.waitFor(() =>
-      expect(fenetre(container).getAttribute('src')).toBe('/syget-app/parametrage/?injs_user=admin#pane-lieux'),
+    rendre('/syget/parametrage')
+    expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-parametres')
+    fireEvent.click(await screen.findByRole('tab', { name: '2. Sites, Bâtiments & Salles' }))
+    await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-lieux'))
+  })
+
+  it('navigation interne du fragment → historique ?chemin= (arrière/avant)', async () => {
+    rendre('/syget/formations')
+    fireEvent.click(screen.getByRole('button', { name: 'simuler-navigation-interne' }))
+    await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/formations/3/'))
+  })
+
+  it('changer de sous-vue purge le chemin de navigation interne', async () => {
+    rendre('/syget/parametrage?chemin=%2Fsyget-app%2Fparametrage%2Ftypes%2F1%2Fupdate%2F')
+    expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/types/1/update/')
+    fireEvent.click(screen.getByRole('tab', { name: '3. Grades, Vagues & Jours fériés' }))
+    await waitFor(() =>
+      expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-referentiels'),
     )
   })
 
-  it('administration : fenêtre SYGET + panneaux natifs INJS LMD dessous', async () => {
-    const { container, findByText } = rendre('/syget/administration')
-    expect(fenetre(container).getAttribute('src')).toBe('/syget-app/admin/?injs_user=admin')
-    expect(await findByText('Séances SYGET publiées, reçues par INJS LMD')).toBeTruthy()
-    expect(await findByText('Événements SYGET en attente de consommation Présences QR')).toBeTruthy()
-    const nav = screen.getByRole('navigation', { name: 'Navigation SYGET' })
-    expect(within(nav).getByRole('link', { name: /Télécharger Livrables/ })).toBeTruthy()
-    expect(within(nav).getByRole('link', { name: /Retour INJS LMD/ })).toBeTruthy()
+  it('formations → groupes : sélecteur natif + fragment de la formation choisie', async () => {
+    sygetApi.getFormations.mockResolvedValue([
+      { id: 1, intitule: 'Licence STAPS L1' },
+      { id: 2, intitule: 'Master APS' },
+    ])
+    rendre('/syget/formations?sous=groupes')
+    await screen.findByRole('button', { name: 'Master APS' })
+    expect(fenetre().dataset.chemin).toBe('/syget-app/groupes/formation/1/')
+    fireEvent.click(screen.getByRole('button', { name: 'Master APS' }))
+    await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/groupes/formation/2/'))
+  })
+
+  it('administration : fragment + panneaux natifs + admin Django en onglet dédié', async () => {
+    rendre('/syget/administration')
+    expect(fenetre().dataset.chemin).toBe('/syget-app/admin/')
+    expect(await screen.findByText('Séances SYGET publiées, reçues par INJS LMD')).toBeTruthy()
+    expect(await screen.findByText('Événements SYGET en attente de consommation Présences QR')).toBeTruthy()
+    const onglet = screen.getByRole('link', { name: /Admin Django \(onglet\)/ })
+    expect(onglet.getAttribute('href')).toBe('/syget-app/admin/?injs_user=admin')
+    expect(onglet.getAttribute('target')).toBe('_blank')
   })
 
   it('modules simples : aucun panneau natif empilé', () => {
@@ -118,7 +147,7 @@ describe('hub SYGET — fenêtres sans nav bar, navigation portée par le hub', 
     ).toBe(true)
   })
 
-  it('panneaux natifs : dépublication et acquittement câblés sur le service', async () => {
+  it('panneaux natifs : dépublication câblée sur le service', async () => {
     sygetApi.getInteropSeances.mockResolvedValue({
       count: 1,
       seances: [
@@ -134,10 +163,10 @@ describe('hub SYGET — fenêtres sans nav bar, navigation portée par le hub', 
       ],
     })
     vi.stubGlobal('prompt', vi.fn().mockReturnValue('motif test'))
-    const { findByRole } = rendre('/syget/administration')
-    const bouton = await findByRole('button', { name: 'Dépublier' })
-    bouton.click()
-    await vi.waitFor(() => expect(sygetApi.depublierSeance).toHaveBeenCalledWith('uuid-seance-1', 'motif test'))
+    rendre('/syget/administration')
+    const bouton = await screen.findByRole('button', { name: 'Dépublier' })
+    fireEvent.click(bouton)
+    await waitFor(() => expect(sygetApi.depublierSeance).toHaveBeenCalledWith('uuid-seance-1', 'motif test'))
     vi.unstubAllGlobals()
   })
 })

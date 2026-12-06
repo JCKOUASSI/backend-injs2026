@@ -1027,9 +1027,11 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
-          {/* Hub SYGET hybride : 7 modules exacts de SYGET-INJS ; chaque module
-              porte ses sous-vues (fenêtres réelles via proxy SSO, panneaux natifs
-              registre Interop / Outbox, sélecteurs pour pages contextuelles). */}
+          {/* Hub SYGET — module natif d'INJS LMD (étape A2) : rendu dans le
+              Layout institutionnel (sidebar unique, fil d'Ariane), fenêtres
+              SYGET injectées en fragments Django (FenetreSyget, sans iframe),
+              SSO transparent ; panneaux natifs registre Interop / Outbox sous
+              l'Administration (mode hybride validé). */}
           {/* Prototype A1 (intégration native) : fenêtres SYGET injectées en
               fragments DOM (proxy X-INJS-LMD-FRAGMENT), sans iframe. */}
           <Route path="/syget/prototype" element={
@@ -1041,42 +1043,74 @@ function App() {
           } />
           <Route path="/syget" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="accueil" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li>SYGET</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="accueil" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/syget/formations" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="formations" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Formations</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="formations" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/syget/auditeurs" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="auditeurs" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Auditeurs</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="auditeurs" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/syget/formateurs" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="formateurs" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Formateurs</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="formateurs" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/syget/parametrage" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="parametrage" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Paramétrage</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="parametrage" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/syget/simulation" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="simulation" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Simulation</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="simulation" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/syget/livrables" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="livrables" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Télécharger Livrables</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="livrables" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/syget/administration" element={
             <ProtectedRoute allowedRoles={OPERATION_VIEW_ROLES} capacite={{ module: 'web', action: 'operationnel' }}>
-              <SygetHub ongletInitial="administration" />
+              <Layout breadcrumb={<><li><Link to="/">Accueil</Link></li><li className="separator">/</li><li><Link to="/syget">SYGET</Link></li><li className="separator">/</li><li>Administration</li></>}>
+                <Suspense fallback={<div className="loading"><div className="spinner" /></div>}>
+                  <SygetHub ongletInitial="administration" />
+                </Suspense>
+              </Layout>
             </ProtectedRoute>
           } />
           <Route path="/edt" element={

@@ -342,6 +342,17 @@ export const ARBORESCENCE = [
         },
       },
       {
+        id: 'syget.chevauchements',
+        libelle: 'Chevauchements & Audit',
+        description: 'Contrôle des chevauchements de salles et journal d\'audit du planning SYGET',
+        icone: 'bi-exclamation-octagon',
+        chemin: '/syget/formations?sous=chevauchements',
+        droit: {
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
         id: 'syget.auditeurs',
         libelle: 'Auditeurs',
         description: 'Répertoire des auditeurs inscrits et import Excel (fenêtres SYGET)',
@@ -353,11 +364,33 @@ export const ARBORESCENCE = [
         },
       },
       {
+        id: 'syget.auditeurs.import',
+        libelle: 'Importer des étudiants',
+        description: 'Import Excel des auditeurs SYGET (fichier externe, rapport d\'import)',
+        icone: 'bi-file-earmark-spreadsheet',
+        chemin: '/syget/auditeurs?sous=import',
+        droit: {
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
         id: 'syget.formateurs',
         libelle: 'Formateurs',
         description: 'Référentiel global des formateurs, spécialités et import Excel (fenêtres SYGET)',
         icone: 'bi-person-badge',
         chemin: '/syget/formateurs',
+        droit: {
+          curp: ['edt.creneau.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
+        id: 'syget.formateurs.import',
+        libelle: 'Importer des enseignants',
+        description: 'Import Excel du référentiel des formateurs SYGET',
+        icone: 'bi-file-earmark-spreadsheet',
+        chemin: '/syget/formateurs?sous=import',
         droit: {
           curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
@@ -393,6 +426,19 @@ export const ARBORESCENCE = [
         chemin: '/syget/administration',
         droit: {
           curp: ['edt.creneau.consulter', 'administration.journal.consulter'],
+          legacy: [['web', 'operationnel']],
+        },
+      },
+      {
+        // Pied de la barre latérale SYGET de production (captures) : page
+        // réelle epdtinjs `livrables:index`, portée par le hub.
+        id: 'syget.livrables',
+        libelle: 'Télécharger Livrables',
+        description: 'Exports et rapports SYGET prêts à télécharger (PDF, Excel)',
+        icone: 'bi-cloud-arrow-down',
+        chemin: '/syget/livrables',
+        droit: {
+          curp: ['edt.creneau.consulter'],
           legacy: [['web', 'operationnel']],
         },
       },

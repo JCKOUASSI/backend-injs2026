@@ -336,13 +336,35 @@ def _construire_fragment(html: str) -> str:
     return "\n".join(morceaux)
 
 
-def _rewrite_html(html: bytes, mode_fragment: bool = False) -> bytes:
+_MESSAGES_ERREUR_FRAGMENT = {
+    403: "Accès refusé : votre profil INJS LMD ne dispose pas des permissions SYGET requises pour cette page (contrôle côté serveur epdtinjs).",
+    404: "Page SYGET introuvable.",
+    405: "Méthode non autorisée sur cette ressource SYGET.",
+}
+
+
+def _fragment_erreur(status: int) -> str:
+    """Fragment d'erreur lisible (le fragment d'une page d'erreur Django
+    serait vide : pas de <main>) — les permissions restent côté serveur."""
+    message = _MESSAGES_ERREUR_FRAGMENT.get(
+        status, f"Erreur SYGET (HTTP {status})."
+    )
+    return (
+        '<div class="syget-fragment">'
+        f'<div class="alert alert-danger" role="alert">HTTP {status} — {message}</div>'
+        "</div>"
+    )
+
+
+def _rewrite_html(html: bytes, mode_fragment: bool = False, status: int = 200) -> bytes:
     try:
         text = html.decode("utf-8")
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
     if mode_fragment:
+        if status >= 400:
+            return _fragment_erreur(status).encode("utf-8")
         return _construire_fragment(text).encode("utf-8")
     if "</head>" in text:
         text = text.replace("</head>", _EMBED_HIDE_NAV_CSS + "</head>", 1)
@@ -479,7 +501,7 @@ def syget_proxy(request, subpath: str = ""):
             resp_png["X-Frame-Options"] = "SAMEORIGIN"
             return resp_png
     if "text/html" in content_type:
-        raw = _rewrite_html(raw, mode_fragment=mode_fragment)
+        raw = _rewrite_html(raw, mode_fragment=mode_fragment, status=status)
 
     django_resp = HttpResponse(raw, status=status, content_type=content_type)
     for key, val in resp_headers.items():

@@ -2,26 +2,33 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import sygetApi from '../../services/syget'
+import FenetreSyget from './FenetreSyget'
 
 /**
- * Hub SYGET — navigation portée par le hub, fenêtres SYGET sans nav bar.
+ * Hub SYGET — module natif d'INJS LMD (étape A2, architecture validée
+ * « Django moteur + React navigation »).
  *
- * Exigence client : « la fenêtre de chaque menu du hub SYGET ne doit plus
- * afficher de nav bar ». Le chrome SYGET (barre latérale navy + barre de
- * titre) est donc reproduit NATIVEMENT ici (mêmes 7 modules exacts, même
- * langage visuel que les captures de production), et chaque fenêtre embarque
- * la page SYGET réelle SANS sa barre latérale ni sa barre de titre :
- *
- * - l'iframe passe par le proxy `/syget-app/` (SSO transparent `injs_user`) ;
- * - epdtinjs détecte le mode « fenêtre embarquée » via l'en-tête SSO du proxy
- *   (`X-INJS-LMD-USER`) et retire sidebar + topbar de `base.html` ;
- * - l'admin Django (Unfold, hors `base.html`) est masqué par le CSS injecté
- *   dans le proxy.
+ * Intégration native, comme les hubs Présences QR et Scolarité :
+ *  - rendu DANS le `<Layout>` institutionnel (App.jsx) : sidebar unique issue
+ *    d'`arborescence.js`, fil d'Ariane, topbar INJS LMD — AUCUNE barre de
+ *    navigation SYGET indépendante ;
+ *  - fenêtres SYGET affichées en **fragments Django injectés dans le DOM**
+ *    (`FenetreSyget`, proxy `/syget-app/` + en-tête X-INJS-LMD-FRAGMENT) :
+ *    aucune iframe ;
+ *  - authentification unique : SSO transparent du proxy (X-INJS-LMD-USER),
+ *    permissions contrôlées côté serveur (RBAC epdtinjs) ;
+ *  - navigation interne des fragments (liens, formulaires, 302) interceptée,
+ *    historique navigateur synchronisé via `?chemin=`.
  *
  * Mode hybride (arbitrage client) : panneaux natifs INJS LMD sous la fenêtre
  * Administration (registre Interop + file Outbox Présences QR), seules données
  * dont INJS LMD est propriétaire ; sélecteurs natifs pour les pages SYGET
  * contextuelles (groupes d'une formation, planning d'un groupe).
+ *
+ * Réserve documentée (rapport A1 §3) : les écrans Django/Unfold sous
+ * `/admin/` (324 routes) ne sont pas rendus en fragment — le tableau de bord
+ * Administration SYGET l'est ; les modèles s'ouvrent dans un onglet dédié
+ * via la page SYGET complète (SSO conservé, aucune seconde connexion).
  */
 const MODULES = [
   {
@@ -314,7 +321,7 @@ function PanneauOutbox() {
   )
 }
 
-function SelecteurFenetre({ sousVue, utilisateur }) {
+function SelecteurFenetre({ sousVue, utilisateur, onNavigue }) {
   const [elements, setElements] = useState(null)
   const [choix, setChoix] = useState(null)
   const [erreur, setErreur] = useState('')
@@ -338,8 +345,8 @@ function SelecteurFenetre({ sousVue, utilisateur }) {
       : `${e.nom}${e.formation_intitule ? ` — ${e.formation_intitule}` : ''}`
 
   return (
-    <div className="d-flex flex-column gap-2" style={{ flex: 1, minHeight: 0, padding: '10px 12px' }}>
-      <div className="d-flex flex-wrap gap-2 align-items-center">
+    <div className="d-flex flex-column gap-2" style={{ flex: 1, minHeight: 0 }}>
+      <div className="d-flex flex-wrap gap-2 align-items-center mb-2">
         <span className="small text-muted fw-semibold">
           {sousVue.ressource === 'formations' ? 'Formation :' : 'Groupe :'}
         </span>
@@ -358,11 +365,11 @@ function SelecteurFenetre({ sousVue, utilisateur }) {
         {elements?.length === 0 && <span className="small text-muted">{sousVue.libelleVide}</span>}
       </div>
       {choix && (
-        <iframe
-          key={`${sousVue.prefixe}${choix.id}${sousVue.suffixe}${utilisateur ?? ''}`}
-          src={`${sousVue.prefixe}${choix.id}${sousVue.suffixe}${utilisateur ? `?injs_user=${encodeURIComponent(utilisateur)}` : ''}`}
-          title={`SYGET — ${sousVue.libelle} — ${libelle(choix)}`}
-          style={{ width: '100%', flex: 1, border: 'none', display: 'block', background: '#f4f7fa' }}
+        <FenetreSyget
+          key={`${sousVue.prefixe}${choix.id}${sousVue.suffixe}`}
+          chemin={`${sousVue.prefixe}${choix.id}${sousVue.suffixe}`}
+          utilisateur={utilisateur}
+          onNavigue={onNavigue}
         />
       )}
     </div>
@@ -392,173 +399,103 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
     return moduleCourant.sousVues.find((s) => s.id === demande) ?? moduleCourant.sousVues[0]
   }, [moduleCourant, searchParams])
 
-  const changerSousVue = (id) => {
+  // Chemin SYGET courant : navigation interne du fragment (?chemin=) ou, à
+  // défaut, la fenêtre de la sous-vue active. ?chemin= porte l'historique
+  // navigateur (arrière/avant) de la navigation dans les fenêtres SYGET.
+  const cheminFragment = useMemo(() => {
+    const demande = searchParams.get('chemin')
+    if (demande && demande.startsWith('/syget-app/')) return demande
+    return srcFenetre(sousVueActive, '')
+  }, [searchParams, sousVueActive])
+
+  const majParametres = (modifs, { remplacer = false } = {}) => {
     const params = new URLSearchParams(searchParams)
-    if (id !== moduleCourant.sousVues[0].id) params.set('sous', id)
-    else params.delete('sous')
-    params.delete('tab')
-    setSearchParams(params, { replace: true })
+    for (const [cle, valeur] of Object.entries(modifs)) {
+      if (valeur === null) params.delete(cle)
+      else params.set(cle, valeur)
+    }
+    setSearchParams(params, { replace: remplacer })
   }
+
+  const changerSousVue = (id) =>
+    majParametres({ sous: id === moduleCourant.sousVues[0].id ? null : id, tab: null, chemin: null })
+
+  // Navigation interne d'un fragment → URL React (replace : l'historique des
+  // pas-à-pas SYGET ne sature pas la pile ; arrière = fenêtre précédente).
+  const onNavigue = (urlEffective) => majParametres({ chemin: urlEffective }, { remplacer: true })
 
   const utilisateur = (user?.username || '').trim()
   const avecPanneaux = moduleCourant.id === 'administration'
-  const src = srcFenetre(sousVueActive, utilisateur)
 
   return (
-    <div style={{ display: 'flex', height: '100vh', background: '#f4f7fa', overflow: 'hidden' }}>
-      {/* Barre latérale du hub — reproduction du chrome SYGET (captures) :
-          mêmes 7 modules exacts + Livrables en pied, mêmes styles. */}
-      <nav
-        aria-label="Navigation SYGET"
-        style={{
-          width: 250,
-          flex: '0 0 250px',
-          background: 'linear-gradient(180deg, #0a2540 0%, #102d4d 100%)',
-          padding: '18px 14px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-          overflowY: 'auto',
-        }}
-      >
-        <Link to="/syget" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', padding: '8px 10px' }}>
-          <span
-            style={{
-              width: 34, height: 34, borderRadius: 11, display: 'grid', placeItems: 'center',
-              background: '#0284c7', color: '#fff', fontSize: '1.1rem',
-            }}
-          >
-            <i className="bi bi-award-fill" aria-hidden="true"></i>
+    <div className="d-flex flex-column gap-2" style={{ minHeight: 0 }}>
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        <h1 className="h5 fw-bold mb-0" style={{ color: '#0a2540' }}>
+          <i className={`bi ${moduleCourant.icone} me-2`} aria-hidden="true"></i>
+          {moduleCourant.libelle}
+        </h1>
+        {utilisateur && (
+          <span className="badge text-bg-light border" title="Connexion automatique SYGET (SSO)">
+            <i className="bi bi-person-check me-1" aria-hidden="true"></i>
+            {utilisateur} · sans connexion
           </span>
-          <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.05 }}>
-            <span style={{ fontWeight: 800, letterSpacing: '.3px', fontSize: '.98rem', color: '#fff' }}>SYGET-INJS</span>
-            <span style={{ fontSize: '.68rem', color: '#94a3b8', fontWeight: 600, marginTop: 2 }}>INJS Abidjan</span>
-          </span>
-        </Link>
-
-        <div
-          style={{
-            fontSize: '.72rem', textTransform: 'uppercase', letterSpacing: '.7px',
-            color: '#94a3b8', margin: '10px 10px 2px', fontWeight: 700,
-          }}
-        >
-          Navigation
-        </div>
-        {MODULES.filter((m) => m.id !== 'livrables').map((m) => {
-          const actif = m.id === moduleCourant.id
-          return (
-            <Link
-              key={m.id}
-              to={`/syget${m.id === 'accueil' ? '' : `/${m.id}`}`}
-              aria-current={actif ? 'page' : undefined}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none',
-                color: actif ? '#fff' : '#cbd5e1', padding: '10px 12px', borderRadius: 12,
-                fontWeight: 600, background: actif ? '#0284c7' : 'transparent',
-              }}
-            >
-              <i className={`bi ${m.icone}`} aria-hidden="true" style={{ width: 18, textAlign: 'center' }}></i>
-              {m.libelle}
-            </Link>
-          )
-        })}
-
-        <div style={{ marginTop: 'auto', paddingTop: 12 }}>
-          <Link
-            to="/syget/livrables"
-            aria-current={moduleCourant.id === 'livrables' ? 'page' : undefined}
-            className="btn btn-sm w-100 rounded-pill mb-2"
-            style={{
-              fontWeight: 700,
-              background: moduleCourant.id === 'livrables' ? '#0284c7' : 'rgba(255,255,255,.08)',
-              color: '#fff',
-              border: '1px solid rgba(255,255,255,.18)',
-            }}
+        )}
+        <span style={{ flex: 1 }} />
+        {avecPanneaux && (
+          <a
+            className="btn btn-sm btn-outline-secondary rounded-pill"
+            href={`/syget-app/admin/${utilisateur ? `?injs_user=${encodeURIComponent(utilisateur)}` : ''}`}
+            target="_blank"
+            rel="noreferrer"
+            title="Écrans Django/Unfold : page SYGET complète dans un onglet dédié (réserve documentée A1 §3)"
           >
-            <i className="bi bi-cloud-arrow-down-fill me-1" aria-hidden="true"></i>
-            Télécharger Livrables
-          </Link>
-          <div
-            style={{
-              padding: 12, borderRadius: 14, background: 'rgba(15,23,42,.6)',
-              border: '1px solid rgba(255,255,255,.1)', color: '#cbd5e1',
-            }}
-          >
-            <div className="small fw-semibold mb-2" style={{ color: '#fff' }}>
-              <i className="bi bi-person-check me-1" aria-hidden="true"></i>
-              Connecté : {utilisateur || '—'} · sans fenêtre de connexion
-            </div>
-            <Link to="/" className="btn btn-sm btn-outline-secondary w-100 rounded-pill" style={{ color: '#cbd5e1', borderColor: 'rgba(255,255,255,.35)' }}>
-              <i className="bi bi-box-arrow-left me-1" aria-hidden="true"></i>
-              Retour INJS LMD
-            </Link>
-          </div>
-        </div>
-      </nav>
-
-      {/* Zone principale : barre de titre du hub + fenêtre SYGET sans nav bar */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <header
-          style={{
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            padding: '12px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0',
-          }}
-        >
-          <div style={{ fontWeight: 700, color: '#0f172a' }}>
-            <i className={`bi ${moduleCourant.icone} me-2`} aria-hidden="true"></i>
-            {moduleCourant.libelle}
-          </div>
-          <span style={{ flex: 1 }} />
-          {moduleCourant.sousVues.length > 1 && (
-            <div role="tablist" aria-label={`Sous-vues du module ${moduleCourant.libelle}`} className="d-flex flex-wrap gap-1">
-              {moduleCourant.sousVues.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={s.id === sousVueActive.id}
-                  className={`btn btn-sm rounded-pill ${s.id === sousVueActive.id ? 'btn-primary' : 'btn-light border'}`}
-                  onClick={() => changerSousVue(s.id)}
-                >
-                  {s.libelle}
-                </button>
-              ))}
-            </div>
-          )}
-        </header>
-
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
-          {sousVueActive.type === 'fenetre' && (
-            <iframe
-              key={src}
-              src={src}
-              title={`SYGET — ${moduleCourant.libelle} — ${sousVueActive.libelle}`}
-              style={{
-                width: '100%',
-                height: avecPanneaux ? '62vh' : undefined,
-                flex: avecPanneaux ? undefined : 1,
-                minHeight: avecPanneaux ? undefined : 0,
-                border: 'none',
-                display: 'block',
-                background: '#f4f7fa',
-              }}
-            />
-          )}
-          {sousVueActive.type === 'selecteur' && <SelecteurFenetre sousVue={sousVueActive} utilisateur={utilisateur} />}
-          {avecPanneaux && (
-            <div style={{ maxWidth: 1440, width: '100%', margin: '0 auto', padding: '0 14px 24px' }}>
-              <h2 className="h6 fw-bold mt-3 mb-0" style={{ color: '#0a2540' }}>
-                <i className="bi bi-plug-fill me-2" aria-hidden="true"></i>
-                Interopérabilité INJS LMD ↔ SYGET (données propriétaires INJS LMD)
-              </h2>
-              <PanneauRegistre />
-              <PanneauOutbox />
-            </div>
-          )}
-        </div>
+            <i className="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+            Admin Django (onglet)
+          </a>
+        )}
       </div>
+
+      {moduleCourant.sousVues.length > 1 && (
+        <div role="tablist" aria-label={`Sous-vues du module ${moduleCourant.libelle}`} className="d-flex flex-wrap gap-1">
+          {moduleCourant.sousVues.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={s.id === sousVueActive.id}
+              className={`btn btn-sm rounded-pill ${s.id === sousVueActive.id ? 'btn-primary' : 'btn-light border'}`}
+              onClick={() => changerSousVue(s.id)}
+            >
+              {s.libelle}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {sousVueActive.type === 'fenetre' && (
+        <FenetreSyget
+          key={cheminFragment}
+          chemin={cheminFragment}
+          utilisateur={utilisateur}
+          onNavigue={onNavigue}
+        />
+      )}
+      {sousVueActive.type === 'selecteur' && (
+        <SelecteurFenetre sousVue={sousVueActive} utilisateur={utilisateur} onNavigue={onNavigue} />
+      )}
+
+      {avecPanneaux && (
+        <div style={{ maxWidth: 1440 }}>
+          <h2 className="h6 fw-bold mt-3 mb-0" style={{ color: '#0a2540' }}>
+            <i className="bi bi-plug-fill me-2" aria-hidden="true"></i>
+            Interopérabilité INJS LMD ↔ SYGET (données propriétaires INJS LMD)
+          </h2>
+          <PanneauRegistre />
+          <PanneauOutbox />
+        </div>
+      )}
     </div>
   )
 }
 
-export { MODULES as MODULES_SYGET }
+export { MODULES as MODULES_SYGET, srcFenetre }

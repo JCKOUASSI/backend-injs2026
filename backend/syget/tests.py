@@ -730,6 +730,23 @@ class SygetModeFragmentTests(TestCase):
         self.assertIn("<!DOCTYPE", sorti)
         self.assertIn("bootstrap.bundle.min.js", sorti)
 
+    def test_fragment_erreur_403_lisible(self):
+        """Une page d'erreur Django n'a pas de <main> : le proxy sert un
+        fragment d'erreur explicite (permissions contrôlées côté serveur)."""
+        from syget.proxy_views import _rewrite_html
+
+        page_erreur = b"<html><body><h1>403 Forbidden</h1></body></html>"
+        frag = _rewrite_html(page_erreur, mode_fragment=True, status=403).decode()
+        self.assertIn("alert-danger", frag)
+        self.assertIn("HTTP 403", frag)
+        self.assertIn("permissions SYGET", frag)
+
+    def test_fragment_200_inchange_par_le_statut(self):
+        from syget.proxy_views import _rewrite_html
+
+        frag = _rewrite_html(self.PAGE.encode("utf-8"), mode_fragment=True, status=200).decode()
+        self.assertIn("<h1>Planning</h1>", frag)
+
     def test_urls_du_fragment_prefixees_syget_app(self):
         from syget.proxy_views import _rewrite_html, _construire_fragment
 
