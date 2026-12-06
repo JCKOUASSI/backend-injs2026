@@ -321,7 +321,7 @@ function PanneauOutbox() {
   )
 }
 
-function SelecteurFenetre({ sousVue, utilisateur, onNavigue }) {
+function SelecteurFenetre({ sousVue, utilisateur, onNavigue, chemin, onChoix }) {
   const [elements, setElements] = useState(null)
   const [choix, setChoix] = useState(null)
   const [erreur, setErreur] = useState('')
@@ -335,14 +335,20 @@ function SelecteurFenetre({ sousVue, utilisateur, onNavigue }) {
         const liste = commeListe(r)
         setElements(liste)
         setChoix(liste[0] ?? null)
+        if (liste[0]) onChoix?.(`${sousVue.prefixe}${liste[0].id}${sousVue.suffixe}`)
       })
       .catch(() => setErreur('Registre SYGET injoignable.'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sousVue.ressource])
 
   const libelle = (e) =>
     sousVue.ressource === 'formations'
       ? e.intitule ?? `Formation ${e.id}`
       : `${e.nom}${e.formation_intitule ? ` — ${e.formation_intitule}` : ''}`
+
+  // Chemin affiché : navigation interne (?chemin=) ou page du sélecteur choisi.
+  const cheminDefaut = choix ? `${sousVue.prefixe}${choix.id}${sousVue.suffixe}` : ''
+  const cheminFenetre = chemin || cheminDefaut
 
   return (
     <div className="d-flex flex-column gap-2" style={{ flex: 1, minHeight: 0 }}>
@@ -357,7 +363,10 @@ function SelecteurFenetre({ sousVue, utilisateur, onNavigue }) {
             key={e.id}
             type="button"
             className={`btn btn-sm rounded-pill ${choix?.id === e.id ? 'btn-primary' : 'btn-light border'}`}
-            onClick={() => setChoix(e)}
+            onClick={() => {
+              setChoix(e)
+              onChoix?.(`${sousVue.prefixe}${e.id}${sousVue.suffixe}`)
+            }}
           >
             {libelle(e)}
           </button>
@@ -366,12 +375,41 @@ function SelecteurFenetre({ sousVue, utilisateur, onNavigue }) {
       </div>
       {choix && (
         <FenetreSyget
-          key={`${sousVue.prefixe}${choix.id}${sousVue.suffixe}`}
-          chemin={`${sousVue.prefixe}${choix.id}${sousVue.suffixe}`}
+          chemin={cheminFenetre}
           utilisateur={utilisateur}
           onNavigue={onNavigue}
         />
       )}
+    </div>
+  )
+}
+
+/**
+ * Barre de tête de fenêtre SYGET — retour explicite au hub et au menu du
+ * module (demande utilisateur : aucun bouton « retour » n'existait dans les
+ * fenêtres connexes, ex. Formations).
+ *  - « Hub SYGET » : retour au hub /syget (tous modules) ;
+ *  - « Retour au menu <Module> » : réinitialise la navigation interne du
+ *    fragment (?chemin=) vers la page d'entrée de la sous-vue active —
+ *    visible dès que l'utilisateur s'est éloigné de cette page d'entrée.
+ */
+function BarreFenetreSyget({ moduleLibelle, cheminCourant, cheminEntree, onRetourMenu }) {
+  const loinDeEntree = Boolean(cheminCourant) && cheminCourant !== cheminEntree
+  return (
+    <div className="d-flex flex-wrap align-items-center gap-2 syget-fenetre-barre">
+      <Link to="/syget" className="btn btn-sm btn-outline-secondary rounded-pill">
+        <i className="bi bi-arrow-left me-1" aria-hidden="true"></i>
+        Hub SYGET
+      </Link>
+      {loinDeEntree && (
+        <button type="button" className="btn btn-sm btn-outline-primary rounded-pill" onClick={onRetourMenu}>
+          <i className="bi bi-list-ul me-1" aria-hidden="true"></i>
+          Retour au menu {moduleLibelle}
+        </button>
+      )}
+      <span className="small text-muted d-none d-md-inline ms-1">
+        Fenêtre SYGET — {moduleLibelle}
+      </span>
     </div>
   )
 }
@@ -466,6 +504,12 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
         </div>
       )}
 
+      <BarreFenetreSyget
+        moduleLibelle={moduleCourant.libelle}
+        cheminCourant={cheminFragment}
+        cheminEntree={srcFenetre(sousVueActive, '')}
+        onRetourMenu={() => majParametres({ chemin: null })}
+      />
       {sousVueActive.type === 'fenetre' && (
         <FenetreSyget
           key={cheminFragment}
@@ -475,7 +519,14 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
         />
       )}
       {sousVueActive.type === 'selecteur' && (
-        <SelecteurFenetre sousVue={sousVueActive} utilisateur={utilisateur} onNavigue={onNavigue} />
+        <SelecteurFenetre
+          key={sousVueActive.id}
+          sousVue={sousVueActive}
+          utilisateur={utilisateur}
+          onNavigue={onNavigue}
+          chemin={searchParams.get('chemin')}
+          onChoix={(c) => majParametres({ chemin: c })}
+        />
       )}
 
       {avecPanneaux && (

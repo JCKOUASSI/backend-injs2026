@@ -147,6 +147,53 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
     ).toBe(true)
   })
 
+  describe('barre de retour des fenêtres SYGET (demande utilisateur)', () => {
+    it('tous modules : lien « Hub SYGET » pour revenir au hub', () => {
+      rendre('/syget/formations')
+      const lien = screen.getByRole('link', { name: /Hub SYGET/ })
+      expect(lien.getAttribute('href')).toBe('/syget')
+    })
+
+    it('à l’entrée du module : pas de bouton « Retour au menu » redondant', () => {
+      rendre('/syget/formations')
+      expect(screen.queryByRole('button', { name: /Retour au menu/ })).toBeNull()
+    })
+
+    it('navigation interne : « Retour au menu Formations » apparaît et réinitialise la fenêtre', async () => {
+      rendre('/syget/formations')
+      fireEvent.click(screen.getByRole('button', { name: 'simuler-navigation-interne' }))
+      await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/formations/3/'))
+      const retour = screen.getByRole('button', { name: /Retour au menu Formations/ })
+      fireEvent.click(retour)
+      await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/formations/'))
+      await waitFor(() => expect(screen.queryByRole('button', { name: /Retour au menu/ })).toBeNull())
+    })
+
+    it('paramétrage en pas-à-pas : « Retour au menu Paramétrage » revient à l’onglet d’entrée', async () => {
+      rendre('/syget/parametrage?chemin=%2Fsyget-app%2Fparametrage%2Ftypes%2F1%2Fupdate%2F')
+      expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/types/1/update/')
+      fireEvent.click(screen.getByRole('button', { name: /Retour au menu Paramétrage/ }))
+      await waitFor(() =>
+        expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-parametres'),
+      )
+    })
+
+    it('sélecteur (groupes) : choix porté par ?chemin= et retour au menu opérationnel', async () => {
+      sygetApi.getFormations.mockResolvedValue([
+        { id: 1, intitule: 'Licence STAPS L1' },
+        { id: 2, intitule: 'Master APS' },
+      ])
+      rendre('/syget/formations?sous=groupes')
+      await screen.findByRole('button', { name: 'Master APS' })
+      // Navigation interne depuis la page du sélecteur…
+      fireEvent.click(screen.getByRole('button', { name: 'simuler-navigation-interne' }))
+      await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/formations/3/'))
+      // …« Retour au menu Formations » ramène à la page du sélecteur.
+      fireEvent.click(screen.getByRole('button', { name: /Retour au menu Formations/ }))
+      await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/groupes/formation/1/'))
+    })
+  })
+
   it('panneaux natifs : dépublication câblée sur le service', async () => {
     sygetApi.getInteropSeances.mockResolvedValue({
       count: 1,
