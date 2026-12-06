@@ -78,7 +78,32 @@ export function AuthProvider({ children }) {
         .catch(() => _clearSession())
         .finally(() => setLoading(false))
     } else {
-      setLoading(false)
+      // Aperçu / développement : connexion silencieuse du compte de
+      // démonstration (endpoint 404 en production) pour que tous les hubs,
+      // dont le hub SYGET, soient directement accessibles sans fenêtre de
+      // connexion, comme les autres modules de l'application.
+      try {
+        // `process.env` (remplacé à la volée sous Vitest) sert de repli à
+        // `import.meta.env` (figé au build) pour les tests.
+        const drapeauDemo =
+          import.meta.env.VITE_DEMO_AUTOLOGIN ?? process.env.VITE_DEMO_AUTOLOGIN
+        const promesse =
+          drapeauDemo === '1' ? api.post('/auth/demo-autologin/') : Promise.resolve(null)
+        if (promesse && typeof promesse.then === 'function') {
+          promesse
+            .then(res => {
+              if (res && res.data && res.data.access) {
+                _finaliserConnexion(res.data)
+              }
+            })
+            .catch(() => {})
+            .finally(() => setLoading(false))
+        } else {
+          setLoading(false)
+        }
+      } catch {
+        setLoading(false)
+      }
     }
   }, [_clearSession])
 

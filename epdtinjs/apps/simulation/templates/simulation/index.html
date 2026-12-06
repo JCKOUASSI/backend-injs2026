@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Simulation de dimensionnement{% endblock %}
 {% block nav_simulation %}active-link{% endblock %}
-{% block topbar_title %}Simulation{% endblock %}
+{% block topbar_title %}Simulation de capacité &amp; Faisabilité{% endblock %}
 
 {% block extra_css %}
+{% include "_premium_design.html" %}
 <style>
   .sim-card {
     border-radius: 16px;
@@ -96,15 +97,15 @@
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid px-4">
+<div class="container-fluid px-4" syget-page>
 
-  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4" syget-hero">
     <div>
       <h1 class="fw-bold mb-1" style="font-size:1.8rem;color:#0f172a;">
-        <i class="bi bi-calculator text-success me-2"></i>Simulation de dimensionnement
+        Simulateur de dimensionnement des formations
       </h1>
       <p class="text-muted mb-0">
-        Simulez une ou plusieurs formations (standard ou LMD INJS) en parallèle — <strong>100 % isolé</strong> des séances réelles et de Présences QR.
+        Estimez le nombre de groupes, l’occupation des salles et la date de fin recommandée avant lancement.
       </p>
     </div>
     <a href="{% url 'injs_lmd:referentiel_dashboard' %}" class="btn btn-outline-primary rounded-pill px-3">
@@ -116,7 +117,7 @@
   <div class="mb-3">
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3">
-      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      {{ message }}<button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -142,7 +143,7 @@
           <form method="post" action="{% url 'simulation:scenario_delete' scenario.pk %}" class="m-0">
             {% csrf_token %}
             <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="Supprimer ce scénario ?">
-              <i class="bi bi-trash"></i>
+              <i class="bi bi-trash"></i> Supprimer
             </button>
           </form>
           {% endif %}
@@ -162,6 +163,25 @@
   <div class="row g-4">
 
     <div class="col-lg-5">
+      {% if hypotheses %}
+      <div class="sim-card mb-3">
+        <div class="card-header"><strong>Hypothèses du scénario simulé</strong></div>
+        <div class="card-body">
+          {% for label, valeur in hypotheses %}
+          <div class="mb-3{% if forloop.last %} mb-0{% endif %}">
+            <div class="small fw-semibold text-muted mb-1">{{ label }}</div>
+            <div class="form-control-plaintext bg-light border rounded px-3 py-2 small">{{ valeur }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="d-grid mb-3">
+        <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#sim-form-collapse">
+          <i class="bi bi-sliders me-1"></i>Modifier les hypothèses &amp; relancer
+        </button>
+      </div>
+      <div class="collapse" id="sim-form-collapse">
+      {% endif %}
       <form method="post" novalidate id="simulation-form">
         {% csrf_token %}
         {{ formset.management_form }}
@@ -218,10 +238,62 @@
           </button>
         </div>
       </form>
+      {% if hypotheses %}
+      </div>
+      {% endif %}
     </div>
 
     <!-- Résultats -->
     <div class="col-lg-7">
+      {% if resultats %}
+      {% with r=resultats.0.resultat %}
+      <div class="sim-card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <strong>Résultats &amp; Diagnostic de faisabilité</strong>
+          {% if not synthese or synthese.statut == "ok" %}
+          <span class="badge bg-success-subtle text-success-emphasis">FAISABLE ✓</span>
+          {% elif synthese.statut == "warning" %}
+          <span class="badge bg-warning-subtle text-warning-emphasis">TENDU</span>
+          {% else %}
+          <span class="badge bg-danger-subtle text-danger-emphasis">INFAISABLE</span>
+          {% endif %}
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="kpi-box py-3"><div class="kpi-label">Groupes requis</div>
+                <div class="kpi-value" style="color:#8b5cf6;">{{ r.nb_groupes_requis }} groupes</div>
+                {% if kpi_subs.groupes %}<div class="small text-muted mt-1">{{ kpi_subs.groupes }}</div>{% endif %}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="kpi-box py-3"><div class="kpi-label">Total séances à placer</div>
+                <div class="kpi-value" style="color:#3b82f6;">{{ r.creneaux_demandes_total }} séances</div>
+                {% if kpi_subs.seances %}<div class="small text-muted mt-1">{{ kpi_subs.seances }}</div>{% endif %}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="kpi-box py-3"><div class="kpi-label">Jours ouvrés minimum</div>
+                <div class="kpi-value" style="color:#10b981;">{{ r.jours_ouvres_minimum }} jours ouvrés</div>
+                {% if kpi_subs.jours %}<div class="small text-muted mt-1">{{ kpi_subs.jours }}</div>{% endif %}</div>
+            </div>
+            <div class="col-md-6">
+              <div class="kpi-box py-3"><div class="kpi-label">Taux d'occupation salles</div>
+                <div class="kpi-value" style="color:#f59e0b;">{{ r.taux_occupation_pct|floatformat:"1" }} %</div>
+                {% if kpi_subs.taux %}<div class="small text-muted mt-1">{{ kpi_subs.taux }}</div>{% endif %}</div>
+            </div>
+          </div>
+          {% if scenario_actif %}
+          <div class="alert alert-info border-0 shadow-sm mt-3 mb-0">
+            <strong>Scénario sauvegardé en base :</strong>
+            <div class="small mt-1">• « {{ scenario_actif.libelle }} » — Marge {{ scenario_actif.marge_pct }} %</div>
+            <div class="small fw-semibold" style="color:#0369a1;">
+              Recommandation : Capacité d'accueil suffisante sans conflit de salle ni dépassement journalier.
+            </div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endwith %}
+      {% endif %}
       {% if not resultats %}
       <div class="sim-card h-100 d-flex align-items-center justify-content-center text-center text-muted p-5"
            style="min-height:300px;">

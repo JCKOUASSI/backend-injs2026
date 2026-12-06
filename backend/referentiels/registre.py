@@ -345,6 +345,9 @@ REGISTRE = {
         champs_completude=['code', 'libelle', 'cycle', 'ordre', 'credits_requis'],
         icone='bi-bar-chart-steps',
         source='Architecture LMD (30 ECTS/semestre)',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Niveaux académiques » du Paramétrage SYGET (ancre #niveaux-academiques).
+        liaison_syget={'section': 'Niveaux académiques', 'ancre': 'niveaux-academiques'},
         avertissement=(
             'Structure LMD : chaque niveau porte 60 crédits ECTS et deux '
             'semestres. Modifier un niveau ouvert impacte les semestres et '
@@ -361,6 +364,9 @@ REGISTRE = {
         selecteurs=['niveau'],
         icone='bi-calendar3',
         source='Architecture LMD (30 ECTS/semestre)',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Semestres » du Paramétrage SYGET (ancre #semestres).
+        liaison_syget={'section': 'Semestres', 'ancre': 'semestres'},
         avertissement=(
             'Le libellé du semestre (S1, S2…) fait aussi office de code. '
             'Le numéro global suit l’ordre du cursus (S1 = 1, S2 = 2…).'
@@ -386,6 +392,9 @@ REGISTRE = {
         champs_completude=['code', 'libelle'],
         icone='bi-diagram-2',
         source='Scolarité (init_referentiels_lmd)',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Types de formation » du Paramétrage SYGET (ancre #types-formation).
+        liaison_syget={'section': 'Types de formation', 'ancre': 'types-formation'},
     ),
     'ue-ecue': entree(
         slug='ue-ecue', libelle='UE / ECUE',
@@ -452,6 +461,9 @@ REGISTRE = {
         unicite_par='site',
         icone='bi-building',
         source='Liste des bâtiments, salles et espaces',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Lieux pédagogiques » du Paramétrage SYGET (ancre #lieux-pedagogiques).
+        liaison_syget={'section': 'Lieux pédagogiques', 'ancre': 'lieux-pedagogiques'},
     ),
     'salles': entree(
         slug='salles', libelle='Salles et espaces',
@@ -466,6 +478,9 @@ REGISTRE = {
         unicite_par='site',
         icone='bi-door-open',
         source='Liste des bâtiments, salles et espaces ; Organisation pédagogique (PDF) — §7 et §8',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Lieux pédagogiques » du Paramétrage SYGET (ancre #lieux-pedagogiques).
+        liaison_syget={'section': 'Lieux pédagogiques', 'ancre': 'lieux-pedagogiques'},
         avertissement=(
             'Inventaire déclaré partiellement modélisé par sa source : les '
             'capacités et équipements salle par salle relèvent de '
@@ -485,6 +500,9 @@ REGISTRE = {
         selecteurs=['formation', 'site', 'statut'],
         icone='bi-layers-half',
         source='Vagues INJS 2026 ; Organisation pédagogique (PDF) — §4',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Vagues » du Paramétrage SYGET (ancre #vagues).
+        liaison_syget={'section': 'Vagues', 'ancre': 'vagues'},
         avertissement=(
             'Les trois vagues de recrutement du référentiel sont des '
             'valeurs génériques : formation, statut, périodes et effectifs '
@@ -507,6 +525,9 @@ REGISTRE = {
         icone='bi-journal-text',
         libelle_bouton='Gérer',
         source='Formations et Modules INJS',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Modules » du Paramétrage SYGET (ancre #modules).
+        liaison_syget={'section': 'Modules', 'ancre': 'modules'},
     ),
     'volumes-modules': entree(
         slug='volumes-modules', libelle='Volumes horaires (modélisation)',
@@ -524,6 +545,9 @@ REGISTRE = {
         icone='bi-clock-history',
         libelle_bouton='Gérer',
         source='Modéliser les volumes horaires — avertissement de la source',
+        # Liaison déclarative : cette entrée du Tableau de bord alimente
+        # la section « Volume horaire » du Paramétrage SYGET (ancre #volumes).
+        liaison_syget={'section': 'Volume horaire', 'ancre': 'volumes'},
     ),
 }
 

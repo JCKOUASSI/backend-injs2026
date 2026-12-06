@@ -19,6 +19,10 @@ from django.core.exceptions import ImproperlyConfigured
 
 from config.bootstrap_env import load_env
 
+# Date affichée par le tableau de bord SYGET en mode démonstration :
+# celle des captures de production de référence (vide = date du jour).
+SYGET_DEMO_DATE = os.environ.get("DJANGO_SYGET_DEMO_DATE", "")
+
 load_env()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -153,6 +157,7 @@ MIDDLEWARE = [
     "config.sso_middleware.InjsLmdSsoMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "shared.middleware.NoStoreHtmlMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -169,6 +174,8 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "shared.context_processors.perimetre_utilisateur",
+                "shared.context_processors.profil_edt",
+                "shared.context_processors.syget_fenetre_embed",
             ],
         },
     },

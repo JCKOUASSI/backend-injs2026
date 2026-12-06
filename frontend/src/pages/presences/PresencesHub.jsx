@@ -87,6 +87,10 @@ export default function PresencesHub() {
   const [service, setService] = useState('TOUTES')
   const [charge, setCharge] = useState(true)
   const [erreur, setErreur] = useState('')
+  // Séances publiées par SYGET (epdtinjs) et reçues par le sens retour
+  // (webhook signé ou flux pull) : badgeables ici même.
+  const [sygetSeances, setSygetSeances] = useState([])
+  const [sygetErreur, setSygetError] = useState('')
 
   const charger = useCallback(async () => {
     setCharge(true)
@@ -110,6 +114,15 @@ export default function PresencesHub() {
       setDerniers((res.data?.results || []).filter((l) => (l.action || '').startsWith('SCAN')).slice(0, 8))
     } catch {
       setDerniers([])
+    }
+    // Pont SYGET ↔ Présences QR : best-effort, jamais bloquant pour la supervision.
+    try {
+      const res = await api.get(`/presences/seances-edt/syget-publiees/?date=${date}`)
+      setSygetSeances(res.data?.seances || [])
+      setSygetError('')
+    } catch (err) {
+      setSygetSeances([])
+      setSygetError(messageErreur(err, 'Séances SYGET indisponibles.'))
     }
   }, [date])
 
@@ -243,6 +256,9 @@ export default function PresencesHub() {
             <Link to="/presences/poste" className="btn pqr-btn-or">
               <i className="bi bi-phone me-1"></i>Ouvrir le poste de badgeage
             </Link>
+            <Link to="/syget" className="btn btn-sm pqr-btn-verre">
+              <i className="bi bi-calendar2-check me-1"></i>SYGET · Emplois du temps
+            </Link>
           </div>
         </div>
 
@@ -332,6 +348,80 @@ export default function PresencesHub() {
               {nom}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* ── Séances publiées par SYGET (sens retour SYGET → INJS LMD) ── */}
+      {(sygetSeances.length > 0 || sygetErreur) && (
+        <div className="pqr-panel mt-3">
+          <div className="pqr-panel-tete">
+            <div>
+              <div className="pqr-surtitre">
+                <i className="bi bi-calendar2-check me-1"></i>Pont SYGET · Emplois du temps
+              </div>
+              <h2 className="pqr-panel-titre">Séances publiées dans SYGET</h2>
+            </div>
+            <Link className="lien" to="/syget" style={{ color: '#1267D6', fontWeight: 700, fontSize: '.85rem' }}>
+              Ouvrir SYGET →
+            </Link>
+          </div>
+          {sygetErreur && (
+            <div className="pqr-panel-corps pt-0">
+              <p className="pqr-legende text-danger mb-0">{sygetErreur}</p>
+            </div>
+          )}
+          {sygetSeances.length > 0 && (
+            <div className="table-container">
+              <table className="table edt-table mb-0">
+                <thead>
+                  <tr>
+                    <th>Horaire</th><th>Module / formation</th><th>Groupe</th>
+                    <th>Enseignant</th><th>Lieu</th><th>Canal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sygetSeances.map((s) => {
+                    const prog = s.programmation || {}
+                    const ctx = s.contexte_academique || {}
+                    const ens = s.enseignant || {}
+                    const salle = s.salle || {}
+                    const groupes = (s.groupes || []).map((g) => g.nom).filter(Boolean)
+                    return (
+                      <tr key={s.seance_uuid}>
+                        <td><code>{prog.heure_debut || '—'} — {prog.heure_fin || '—'}</code></td>
+                        <td>
+                          <span className="fw-semibold">
+                            {ctx.module?.titre || ctx.ue?.intitule || 'Séance SYGET'}
+                          </span>
+                          <div className="caps text-muted" style={{ fontSize: '.72rem' }}>
+                            {[ctx.formation?.intitule, ctx.ue?.code_technique, ctx.semestre?.libelle_lmd]
+                              .filter(Boolean).join(' · ') || 'référentiel non renseigné'}
+                          </div>
+                        </td>
+                        <td>{groupes.join(', ') || '—'}</td>
+                        <td>{[ens.prenom, ens.nom].filter(Boolean).join(' ') || '—'}</td>
+                        <td>{[salle.salle_nom, salle.site_nom].filter(Boolean).join(' · ') || '—'}</td>
+                        <td>
+                          <span className="badge text-bg-primary" title={s.event_type}>
+                            {s.canal === 'PUSH' ? 'webhook' : 'flux'}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {sygetSeances.length > 0 && (
+            <div className="pqr-panel-corps pt-0">
+              <p className="pqr-legende mb-0">
+                Séances reçues de SYGET (epdtinjs) par webhook signé ou par le flux
+                <code> /api/interop/evenements/</code> ; les pointages saisis ici leur sont
+                notifiés en retour.
+              </p>
+            </div>
+          )}
         </div>
       )}
 

@@ -3,6 +3,7 @@
 {% block nav_parametrage %}active-link{% endblock %}
 
 {% block extra_css %}
+{% include "_premium_design.html" %}
 <style>
   .modules-table-wrap {
     max-height: 420px;
@@ -35,6 +36,7 @@
     gap: 0.35rem;
     align-items: center;
   }
+  .modules-badges .badge ~ .badge-vide-fallback { display: none; }
   .modules-badges .badge {
     white-space: normal;
     line-height: 1.2;
@@ -61,11 +63,13 @@
 </style>
 {% endblock %}
 
+{% block topbar_title %}Paramétrage &amp; Référentiels{% endblock %}
+
 {% block content %}
-<div class="container-fluid px-4">
+<div class="container-fluid px-4" syget-page>
 
   <!-- En-tête -->
-  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3" syget-hero">
     <div>
       <h1 class="fw-bold" style="font-size:1.9rem;color:#0f172a;">Paramétrage &amp; référentiels</h1>
       <p class="text-muted mb-0">Configurez tous les éléments réutilisables de l'application.</p>
@@ -86,7 +90,7 @@
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3" role="alert">
       {{ message }}
-      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -135,6 +139,7 @@
     <div class="card-header d-flex justify-content-between align-items-center py-3 px-4"
          style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);color:white;">
       <h5 class="mb-0"><i class="bi bi-tag-fill me-2"></i>Types de formation</h5>
+      {% include "_liaison_referentiels.html" with libelle="Types de formation" count=ctx.provenance.types_formation %}
       <button class="btn btn-sm btn-light fw-semibold" data-bs-toggle="modal" data-bs-target="#modalTypeCreate">
         <i class="bi bi-plus me-1"></i>Ajouter
       </button>
@@ -156,13 +161,13 @@
             <td class="text-end px-4">
               <button class="btn btn-sm btn-outline-secondary me-1"
                       data-bs-toggle="modal" data-bs-target="#modalTypeEdit{{ tf.pk }}">
-                <i class="bi bi-pencil"></i>
+                <i class="bi bi-pencil"></i> Modifier
               </button>
               <form method="post" action="{% url 'parametrage:type_delete' tf.pk %}" class="d-inline"
                     data-confirm="Supprimer le type {{ tf.code }} ?">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm btn-outline-danger">
-                  <i class="bi bi-trash"></i>
+                  <i class="bi bi-trash"></i> Supprimer
                 </button>
               </form>
             </td>
@@ -181,7 +186,7 @@
       <div class="modal-content rounded-3">
         <div class="modal-header border-0 pb-0">
           <h6 class="modal-title fw-bold">Modifier {{ tf.code }}</h6>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="modal"></button>
         </div>
         <form method="post" action="{% url 'parametrage:type_update' tf.pk %}">
           {% csrf_token %}
@@ -211,7 +216,7 @@
       <div class="modal-content rounded-3">
         <div class="modal-header border-0 pb-0">
           <h6 class="modal-title fw-bold">Nouveau type de formation</h6>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="modal"></button>
         </div>
         <form method="post" action="{% url 'parametrage:type_create' %}">
           {% csrf_token %}
@@ -238,6 +243,7 @@
   <div id="modules" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;">
     <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#0a2540,#0284c7);color:white;">
       <h5 class="mb-0"><i class="bi bi-journal-bookmark-fill me-2"></i>Modules</h5>
+      {% include "_liaison_referentiels.html" with libelle="Modules" count=ctx.provenance.modules_officiels %}
     </div>
     <div class="card-body">
       <div class="table-responsive mb-4 modules-table-wrap">
@@ -296,6 +302,7 @@
                       {% endif %}
                     {% endif %}
                   {% endfor %}
+                  <span class="badge-vide-fallback text-muted small">—</span>
                 </div>
               </td>
               {% endfor %}
@@ -380,8 +387,9 @@
                   {% if not ctx.stats.nb_niveaux_academiques_actifs %}Aucun niveau actif n'est disponible : vérifiez le référentiel INJS.{% endif %}
                 </small>
               </fieldset>
-              <fieldset class="border rounded px-2 py-1 mt-2 bg-white" aria-describedby="semestres-association-help">
+              <fieldset class="border rounded px-2 py-1 mt-2 bg-white" id="semestres" style="scroll-margin-top: 5rem;" aria-describedby="semestres-association-help">
                 <legend class="small fw-semibold text-muted mb-1 float-none w-auto">Semestres</legend>
+                {% include "_liaison_referentiels.html" with libelle="Semestres" count=ctx.provenance.semestres %}
                 <div class="d-flex flex-wrap gap-2">
                   {% for choice in module_type_form.semestres_cibles %}
                     <div class="form-check form-check-inline m-0">
@@ -397,10 +405,54 @@
                 </small>
               </fieldset>
               </div>
-              <div style="width:120px;">
+              <div style="width:120px;scroll-margin-top: 5rem;" id="volumes">
                 <label for="{{ module_type_form.volume_horaire_defaut.id_for_label }}" class="form-label small fw-semibold mb-1">Volume (h)</label>
                 {{ module_type_form.volume_horaire_defaut }}
+                {% include "_liaison_referentiels.html" with libelle="Volume horaire" count=ctx.provenance.volumes_modules %}
               </div>
+              {% if ctx.volumes_referentiel %}
+              <div class="mt-3" id="volumes-referentiel" style="scroll-margin-top: 5rem;">
+                <div class="small fw-semibold mb-1" style="color:#0f172a;">
+                  Volumes horaires publiés par le Tableau de bord Référentiels
+                  <span class="badge rounded-pill ms-1" style="background:#e0f2fe;color:#0369a1;">{{ ctx.stats.nb_volumes_referentiel }}</span>
+                </div>
+                <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+                  <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light" style="position:sticky;top:0;">
+                      <tr>
+                        <th class="small">Formation</th>
+                        <th class="small">Module</th>
+                        <th class="small text-center">CM</th>
+                        <th class="small text-center">TD</th>
+                        <th class="small text-center">TP</th>
+                        <th class="small text-center">Stage</th>
+                        <th class="small text-center">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for volume in ctx.volumes_referentiel %}
+                      <tr>
+                        <td class="small">{{ volume.formation_intitule|default:"—" }}</td>
+                        <td class="small fw-semibold" style="color:#0f172a;">
+                          {{ volume.intitule_module }}
+                          {% if volume.module_syget %}<i class="bi bi-link-45deg ms-1" title="Module SYGET reconnu : {{ volume.module_syget.titre }}"></i>{% endif %}
+                        </td>
+                        <td class="small text-center">{{ volume.heures_cm|default:"—" }}</td>
+                        <td class="small text-center">{{ volume.heures_td|default:"—" }}</td>
+                        <td class="small text-center">{{ volume.heures_tp|default:"—" }}</td>
+                        <td class="small text-center">{{ volume.heures_stage|default:"—" }}</td>
+                        <td class="small text-center fw-bold" style="color:#1d4ed8;">{{ volume.heures_total }}h</td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+                <small class="text-muted d-block mt-1">
+                  Référence issue du référentiel « Volume horaire » : elle n'écrase jamais un volume déjà
+                  renseigné dans une association module / type de formation.
+                </small>
+              </div>
+              {% endif %}
               <button type="submit" class="btn btn-primary text-nowrap px-3"
                       {% if not perms.parametrage.add_moduletypeformation or not ctx.stats.nb_modules_actifs %}disabled{% endif %}>
                 + Ajouter et associer
@@ -496,6 +548,7 @@
       <div class="card shadow-sm h-100">
         <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#b45309,#f59e0b);color:white;">
           <h5 class="mb-0"><i class="bi bi-mortarboard-fill me-2"></i>Niveaux académiques INJS</h5>
+          {% include "_liaison_referentiels.html" with libelle="Niveaux" count=ctx.provenance.niveaux %}
         </div>
         <div class="card-body">
           <p class="text-muted small mb-3">
@@ -540,10 +593,11 @@
     </div>
 
     <!-- Section 4 : Vagues -->
-    <div class="col-md-6">
+    <div class="col-md-6" id="vagues" style="scroll-margin-top: 5rem;">
       <div class="card shadow-sm h-100">
         <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#5b21b6,#8b5cf6);color:white;">
           <h5 class="mb-0"><i class="bi bi-calendar-range-fill me-2"></i>Vagues</h5>
+          {% include "_liaison_referentiels.html" with libelle="Vagues" count=ctx.provenance.vagues %}
         </div>
         <div class="card-body">
           <div class="d-flex flex-wrap gap-2 mb-3">
@@ -583,8 +637,82 @@
     <div class="card-header py-3 px-4"
          style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:white;">
       <h5 class="mb-0"><i class="bi bi-building me-2"></i>Lieux pédagogiques</h5>
+      {% include "_liaison_referentiels.html" with libelle="Bâtiments" count=ctx.provenance.batiments %}
+      {% include "_liaison_referentiels.html" with libelle="Salles" count=ctx.provenance.salles %}
     </div>
     <div class="card-body">
+      <!-- Vue d'ensemble conforme à la fenêtre de production -->
+      <div class="table-responsive mb-4">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Site</th>
+              <th>Bâtiment</th>
+              <th>Salle</th>
+              <th>Capacité max</th>
+              <th>Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for sl in ctx.salles %}
+            <tr>
+              <td>{{ sl.batiment.site.nom|default:"—" }}</td>
+              <td>{{ sl.batiment.nom|default:"—" }}</td>
+              <td>{{ sl.nom }}</td>
+              <td>
+                <span class="badge" style="background:#dbeafe;color:#1d4ed8;">{{ sl.capacite_max }} places</span>
+              </td>
+              <td>
+                {% if sl.actif %}
+                <span class="badge rounded-pill" style="background:#dcfce7;color:#16a34a;">Actif</span>
+                {% else %}
+                <span class="badge rounded-pill bg-secondary">Inactif</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="fw-bold mb-3" style="color:#0f172a;">
+        Réglages actifs du moteur d'allocation et de scoring des salles :
+      </div>
+      <div class="row g-3 mb-4">
+        <div class="col-md-3">
+          <div class="card h-100 shadow-sm"><div class="card-body">
+            <div class="fw-semibold text-muted mb-1">Poids Ecart Capacité</div>
+            <div class="fs-3 fw-bold" style="color:#3b82f6;">{{ parametre_defaut_form.poids_score_ecart_capacite.value }}</div>
+            <div class="small text-muted">Priorise les salles adaptées à l'effectif</div>
+          </div></div>
+        </div>
+        <div class="col-md-3">
+          <div class="card h-100 shadow-sm"><div class="card-body">
+            <div class="fw-semibold text-muted mb-1">Poids Rotation Module</div>
+            <div class="fs-3 fw-bold" style="color:#8b5cf6;">{{ parametre_defaut_form.poids_score_rotation_module.value }}</div>
+            <div class="small text-muted">Évite la monotonie d'une salle unique</div>
+          </div></div>
+        </div>
+        <div class="col-md-3">
+          <div class="card h-100 shadow-sm"><div class="card-body">
+            <div class="fw-semibold text-muted mb-1">Poids Équilibrage Global</div>
+            <div class="fs-3 fw-bold" style="color:#10b981;">{{ parametre_defaut_form.poids_score_equilibrage_global.value }}</div>
+            <div class="small text-muted">Répartit la charge entre les locaux</div>
+          </div></div>
+        </div>
+        <div class="col-md-3">
+          <div class="card h-100 shadow-sm"><div class="card-body">
+            <div class="fw-semibold text-muted mb-1">Plafond Séances / Jour</div>
+            <div class="fs-3 fw-bold" style="color:#f59e0b;">{{ parametre_defaut_form.max_seances_par_jour_defaut.value }} séances</div>
+            <div class="small text-muted">
+              Durée standard : {{ parametre_defaut_form.duree_seance_defaut_minutes.value }} min
+              ({% widthratio parametre_defaut_form.duree_seance_defaut_minutes.value 60 1 %}h)
+            </div>
+          </div></div>
+        </div>
+      </div>
+      <hr class="mb-4">
+
       <div class="row g-4">
         <div class="col-md-4">
           <h6 class="fw-semibold text-muted mb-2">
@@ -619,7 +747,7 @@
                     {% if perms.parametrage.change_site %}
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-bs-toggle="modal" data-bs-target="#modalSiteEdit{{ s.pk }}">
-                      <i class="bi bi-pencil"></i>
+                      <i class="bi bi-pencil"></i> Modifier
                     </button>
                     {% endif %}
                     {% if perms.parametrage.delete_site %}
@@ -627,7 +755,7 @@
                           data-confirm="Supprimer le site {{ s.nom }} ?">
                       {% csrf_token %}
                       <button class="btn btn-sm btn-outline-danger">
-                        <i class="bi bi-trash"></i>
+                        <i class="bi bi-trash"></i> Supprimer
                       </button>
                     </form>
                     {% endif %}
@@ -679,7 +807,7 @@
                     {% if perms.parametrage.change_batiment %}
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-bs-toggle="modal" data-bs-target="#modalBatimentEdit{{ b.pk }}">
-                      <i class="bi bi-pencil"></i>
+                      <i class="bi bi-pencil"></i> Modifier
                     </button>
                     {% endif %}
                     {% if perms.parametrage.delete_batiment %}
@@ -687,7 +815,7 @@
                           data-confirm="Supprimer le bâtiment {{ b.nom }} ?">
                       {% csrf_token %}
                       <button class="btn btn-sm btn-outline-danger">
-                        <i class="bi bi-trash"></i>
+                        <i class="bi bi-trash"></i> Supprimer
                       </button>
                     </form>
                     {% endif %}
@@ -751,7 +879,7 @@
                     {% if perms.parametrage.change_salle %}
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-bs-toggle="modal" data-bs-target="#modalSalleEdit{{ sl.pk }}">
-                      <i class="bi bi-pencil"></i>
+                      <i class="bi bi-pencil"></i> Modifier
                     </button>
                     {% endif %}
                     {% if perms.parametrage.delete_salle %}
@@ -759,7 +887,7 @@
                           data-confirm="Supprimer la salle {{ sl.nom }} ?">
                       {% csrf_token %}
                       <button class="btn btn-sm btn-outline-danger">
-                        <i class="bi bi-trash"></i>
+                        <i class="bi bi-trash"></i> Supprimer
                       </button>
                     </form>
                     {% endif %}
@@ -809,7 +937,7 @@
               <td class="text-end">
                 <button type="button" class="btn btn-sm btn-outline-secondary"
                         data-bs-toggle="modal" data-bs-target="#modalPeriodeSiteEdit{{ p.pk }}">
-                  <i class="bi bi-pencil"></i>
+                  <i class="bi bi-pencil"></i> Modifier
                 </button>
                 <form method="post"
                       action="{% url 'parametrage:periode_disponibilite_site_delete' p.pk %}"
@@ -817,7 +945,7 @@
                       data-confirm="Supprimer la période {{ p.date_debut|date:'d/m/Y' }} → {{ p.date_fin|date:'d/m/Y' }} pour {{ p.site.nom }} ?">
                   {% csrf_token %}
                   <button class="btn btn-sm btn-outline-danger">
-                    <i class="bi bi-trash"></i>
+                    <i class="bi bi-trash"></i> Supprimer
                   </button>
                 </form>
               </td>
@@ -1432,4 +1560,5 @@
     window.addEventListener("load", restoreScrollPosition);
   })();
 </script>
+
 {% endblock %}

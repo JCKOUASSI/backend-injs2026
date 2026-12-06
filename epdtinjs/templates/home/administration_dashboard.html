@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Administration Backend — SYGET-INJS{% endblock %}
+{% block nav_admin %}active-link{% endblock %}
+{% block topbar_title %}Administration EDT INJS (Django Unfold){% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4">
+
+  <div class="mb-4">
+    <h1 class="fw-bold mb-1" style="font-size:1.7rem;color:#0f172a;">
+      <i class="bi bi-shield-lock me-2 text-primary"></i>Administration Backend — Gestion des Rôles RBAC &amp; Modèles
+    </h1>
+    <p class="text-muted mb-0">
+      Interface d'administration Unfold : Utilisateurs, Rôles (ADMIN_EDT, GESTIONNAIRE_EDT, DIRECTION_EDT, RUP_EDT) et Tables.
+    </p>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="px-4 text-uppercase small">Section applicative</th>
+              <th class="text-uppercase small">Modèle administré</th>
+              <th class="text-uppercase small">Volumétrie en base</th>
+              <th class="text-uppercase small">URL backend</th>
+              <th class="text-uppercase small">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ligne in sections %}
+            <tr>
+              <td class="px-4">{{ ligne.section }}</td>
+              <td>{{ ligne.modele }}</td>
+              <td class="text-muted">{{ ligne.volumetrie }}</td>
+              <td><code class="small">{{ ligne.url }}</code></td>
+              <td>
+                <a href="{{ ligne.url }}" class="btn btn-sm btn-{{ ligne.teinte }} rounded-pill px-3">Gérer</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

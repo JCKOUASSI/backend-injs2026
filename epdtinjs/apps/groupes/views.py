@@ -313,7 +313,7 @@ class GroupeReporterDepuisSourceView(RoleProtectedMixin, View):
         if stats["ajoutes"]:
             messages.success(
                 request,
-                f"{stats['ajoutes']} étudiant(s) affecté(s) selon les groupes de la formation source.",
+                f"{stats['ajoutes']} auditeur(s) affecté(s) selon les groupes de la formation source.",
             )
         if stats["ignores"]:
             messages.warning(
@@ -578,7 +578,7 @@ class MembreAddView(RoleProtectedMixin, View):
             except ValueError as e:
                 messages.warning(request, str(e))
         if nb_ok:
-            messages.success(request, f"{nb_ok} étudiant(s) ajouté(s) au groupe.")
+            messages.success(request, f"{nb_ok} auditeur(s) ajouté(s) au groupe.")
         elif not auditeur_ids:
             messages.warning(request, "Aucun étudiant sélectionné.")
         if request.POST.get("from_page") == "membres":

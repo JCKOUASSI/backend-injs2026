@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ formation.intitule }}{% endblock %}
 {% block nav_formations %}active-link{% endblock %}
+{% block topbar_title %}Formations &amp; Programme pédagogique{% endblock %}
 
 {% block extra_css %}{% endblock %}
 
@@ -11,7 +12,7 @@
   <div class="mb-3">
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3">
-      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      {{ message }}<button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -20,31 +21,52 @@
   <div class="d-flex justify-content-between align-items-start mb-4">
     <div>
       <h1 class="fw-bold mb-1" style="font-size:1.7rem;color:#0f172a;">{{ formation.intitule }}</h1>
-      <div class="d-flex gap-2 mt-1 flex-wrap">
-        <span class="badge px-3 py-2" style="background:#eff6ff;color:#1d4ed8;font-size:.85rem;">{{ formation.type_formation.code }}</span>
-        {% if formation.vague %}<span class="badge bg-secondary px-3 py-2">{{ formation.vague }}</span>{% endif %}
+      <div class="d-flex gap-2 mt-2 flex-wrap">
+        <span class="badge rounded-pill px-3 py-2" style="background:#dbeafe;color:#1d4ed8;font-size:.85rem;">
+          Type : {{ formation.type_formation.code }}
+        </span>
+        {% if formation.vague %}
+        <span class="badge rounded-pill px-3 py-2" style="background:#dbeafe;color:#1d4ed8;font-size:.85rem;">
+          Vague : {{ formation.vague }}
+        </span>
+        {% endif %}
+        <span class="badge rounded-pill px-3 py-2" style="background:#dcfce7;color:#16a34a;font-size:.85rem;">
+          Période : {{ formation.date_debut|date:"d/m/Y" }} → {{ formation.date_fin|date:"d/m/Y" }}
+        </span>
       </div>
     </div>
-    <div class="d-flex gap-2 flex-wrap justify-content-end">
+    <div class="d-flex gap-2 flex-wrap justify-content-end align-items-center">
+      <a href="{% url 'groupes:list' formation.pk %}"
+         class="btn rounded-pill px-3 fw-semibold" style="background:#ede9fe;color:#7c3aed;">
+        Gérer les Groupes ({{ formation.nb_groupes }})
+      </a>
+      <a href="{% url 'formations:export_auditeurs' formation.pk %}"
+         class="btn rounded-pill px-3 fw-semibold" style="background:#dcfce7;color:#16a34a;">
+        Export Auditeurs
+      </a>
+    </div>
+  </div>
+
+  <!-- Outils d'administration (secondaires) -->
+  <div class="d-flex gap-2 flex-wrap mb-4">
       {% if modules_up_rup %}
-      <a href="{% url 'formations:rup_unite' formation.pk %}" class="btn btn-primary rounded-pill px-3">
+      <a href="{% url 'formations:rup_unite' formation.pk %}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
         <i class="bi bi-mortarboard me-1"></i>Mon module (RUP)
       </a>
       {% endif %}
       {% if perms.formations.change_formation %}
-      <a href="{% url 'formations:edit' formation.pk %}" class="btn btn-primary rounded-pill px-3">Modifier</a>
+      <a href="{% url 'formations:edit' formation.pk %}" class="btn btn-sm btn-outline-primary rounded-pill px-3">Modifier</a>
       {% endif %}
       {% if perms.formations.delete_formation %}
       <form method="post" action="{% url 'formations:delete' formation.pk %}" class="d-inline"
             data-confirm="Supprimer cette formation ? Cette action est irréversible.">
         {% csrf_token %}
-        <button type="submit" class="btn btn-outline-danger rounded-pill px-3">
+        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
           Supprimer
         </button>
       </form>
       {% endif %}
-      <a href="{% url 'formations:list' %}" class="btn btn-outline-secondary rounded-pill px-3">← Retour</a>
-    </div>
+      <a href="{% url 'formations:list' %}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">← Retour</a>
   </div>
 
   {% if perimetre_partiel %}
@@ -54,6 +76,84 @@
     <a href="{% url 'formations:rup_unite' formation.pk %}" class="alert-link ms-1">Gérer les enseignants par groupe</a>.
   </div>
   {% endif %}
+
+  <!-- Programme des modules (capture production) -->
+  <h2 class="fw-bold mt-2 mb-3" style="font-size:1.15rem;color:#0f172a;">
+    Programme des Modules de la Formation
+  </h2>
+  <div class="card shadow-sm mb-4">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="ps-4">MODULE</th>
+            <th>SPÉCIALITÉ</th>
+            <th>VOLUME</th>
+            <th>SITE D'ACCUEIL</th>
+            <th>PÉRIODE</th>
+            <th>CIBLE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for fm in formation.modules.all %}
+          <tr>
+            <td class="ps-4">{{ fm.module.titre }}</td>
+            <td>
+              <span class="badge" style="background:#dbeafe;color:#1d4ed8;">{{ fm.module.specialite.code }}</span>
+            </td>
+            <td>{{ fm.volume_horaire }} h</td>
+            <td>{{ fm.site_nom|default:site_defaut }}</td>
+            <td>{{ formation.date_debut|date:"d/m/Y" }} → {{ formation.date_fin|date:"d/m/Y" }}</td>
+            <td>
+              <span class="badge" style="background:#dbeafe;color:#1d4ed8;">
+                {% if fm.grade_cible %}{{ fm.grade_cible }}{% else %}Tous grades{% endif %}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Inscriptions (extrait, capture production) -->
+  <h2 class="fw-bold mb-3" style="font-size:1.15rem;color:#0f172a;">
+    Inscriptions enregistrées sur la formation (extrait — {{ nb_inscrits_total }} auditeurs inscrits)
+  </h2>
+  <div class="card shadow-sm mb-4">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th class="ps-4">N° INSCRIPTION</th>
+            <th>NOM</th>
+            <th>PRÉNOM(S)</th>
+            <th>GRADE</th>
+            <th>CONCOURS</th>
+            <th>MODULES INSCRITS</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for auditeur in inscriptions_extrait %}
+          <tr>
+            <td class="ps-4 text-muted small">{{ auditeur.matricule }}</td>
+            <td class="fw-semibold" style="color:#0f172a;">{{ auditeur.nom }}</td>
+            <td>{{ auditeur.prenom }}</td>
+            <td>
+              <span class="badge rounded-pill" style="background:#ede9fe;color:#7c3aed;">{{ auditeur.grade }}</span>
+            </td>
+            <td class="small">{{ auditeur.type_concours }}</td>
+            <td>
+              <span class="badge rounded-pill" style="background:#dcfce7;color:#16a34a;">
+                {{ auditeur.nb_modules_inscrits }} modules
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 
   <div class="row g-4">
 
@@ -285,7 +385,7 @@
                   <th class="text-center">Fin</th>
                   <th>Rythme mensuel</th>
                   <th class="text-center">Modules</th>
-                  <th></th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -306,7 +406,7 @@
                     <form method="post" action="{% url 'formations:periode_delete' formation.pk p.pk %}" class="d-inline"
                           data-confirm="Supprimer cette période ?">
                       {% csrf_token %}
-                      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Supprimer</button>
                     </form>
                     {% endif %}
                   </td>
@@ -415,13 +515,13 @@
               <tr>
                 <th>Module</th>
                 <th>Période</th>
-                <th>Niveau</th>
+                <th>Grade</th>
                 <th>Lieu</th>
                 <th class="text-center">Créneaux</th>
                 <th class="text-center">Début</th>
                 <th class="text-center">Fin</th>
                 <th class="text-end">Volume (h)</th>
-                <th></th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -481,7 +581,7 @@
                         class="d-inline" data-confirm="Retirer ce module ?">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-2">
-                      <i class="bi bi-trash"></i>
+                      <i class="bi bi-trash"></i> Supprimer
                     </button>
                   </form>
                 </td>

@@ -30,7 +30,8 @@ class AuditeurListView(RoleProtectedMixin, View):
         return render(
             request,
             self.template_name,
-            {"page_obj": page_obj, "auditeurs": page_obj.object_list, "query": query},
+            {"page_obj": page_obj, "auditeurs": page_obj.object_list, "query": query,
+             "total_auditeurs": paginator.count},
         )
 
 
@@ -217,7 +218,7 @@ class AuditeurImportView(RoleProtectedMixin, View):
             request.session["last_import_report_formation"] = formation.intitule
             messages.success(
                 request,
-                f"Import terminé ({formation.intitule}) : {report.nb_crees} étudiant(s) créé(s), "
+                f"Import terminé ({formation.intitule}) : {report.nb_crees} auditeur(s) créé(s), "
                 f"{report.nb_inscriptions} inscription(s) aux modules, "
                 f"{report.nb_ignores} ligne(s) ignorée(s), {report.nb_erreurs} erreur(s).",
             )

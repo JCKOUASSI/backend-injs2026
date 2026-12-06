@@ -33,6 +33,64 @@ paths:
           description: Résumé du référentiel INJS-LMD
         "401": {description: Authentification requise.}
         "403": {description: Permission insuffisante.}
+  /api/interop/parametrage/referentiels/:
+    get:
+      tags: [interop-injs-presences-qr]
+      summary: État des liaisons Référentiels INJS LMD vers le Paramétrage SYGET
+      description: Renvoie les effectifs du Paramétrage et le nombre de valeurs tracées par liaison.
+      security:
+        - interopBearer: []
+        - interopHeader: []
+        - sessionAuth: []
+      responses:
+        "200":
+          description: Effectifs et provenance des huit liaisons.
+        "401": {description: Authentification requise.}
+        "403": {description: Permission insuffisante.}
+    post:
+      tags: [interop-injs-presences-qr]
+      summary: Remplit le Paramétrage SYGET depuis le Tableau de bord Référentiels INJS LMD
+      description: |
+        Reçoit `liaisons` comme objet indexé par les slugs `types-formation`,
+        `modules-officiels`, `niveaux`, `semestres`, `volumes-modules`, `vagues`,
+        `batiments` et `salles`. Chaque entrée porte `section`, `ancre` et `items`.
+        Les valeurs sont ajoutées ou mises à jour de façon idempotente ; aucune
+        valeur locale absente du payload n'est supprimée ni désactivée. Une liaison
+        absente ou vide ne purge pas les données SYGET.
+      security:
+        - interopBearer: []
+        - interopHeader: []
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [liaisons]
+              properties:
+                source: {type: string}
+                pousse_le: {type: string, format: date-time}
+                liaisons:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    required: [items]
+                    properties:
+                      section: {type: string}
+                      ancre: {type: string}
+                      libelle_referentiel: {type: string}
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          additionalProperties: true
+      responses:
+        "200":
+          description: Bilan de synchronisation, par liaison et au total.
+        "400": {description: Corps JSON vide, invalide ou sans liaison exploitable.}
+        "401": {description: Authentification requise.}
+        "403": {description: Permission insuffisante ou jeton CSRF invalide.}
   /api/interop/seances/:
     get:
       tags: [interop-injs-presences-qr]

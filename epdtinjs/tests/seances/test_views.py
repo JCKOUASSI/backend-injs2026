@@ -144,7 +144,7 @@ class TestSeancesViews:
         resp = direction_client.get(url)
         assert resp.status_code == 200
         content = resp.content.decode()
-        assert "Ajouter une séance manuellement" not in content
+        assert "Ajouter une séance" not in content
         assert 'value="generate"' not in content
         assert 'value="preview"' not in content
         assert "Emploi du temps PDF" in content
@@ -179,7 +179,7 @@ class TestSeancesViews:
         resp_get = gestion_client.get(preview_url)
         assert resp_get.status_code == 200
         content = resp_get.content.decode()
-        assert "Ajouter une séance manuellement" in content
+        assert "Ajouter une séance" in content
         # Le gestionnaire doit pouvoir déclencher une prévisualisation.
         JourCours.objects.create(groupe=groupe, jour=0)
         resp_post = gestion_client.post(preview_url, {"mode": "preview"})

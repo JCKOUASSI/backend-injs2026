@@ -102,10 +102,25 @@
       font-weight: 600;
       transition: background .2s, color .2s, transform .2s;
     }
-    .side-link i {
-      width: 24px;
-      text-align: center;
-      color: #38bdf8;
+    .side-link .nav-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 2px solid #64809c;
+      background: transparent;
+      flex: 0 0 auto;
+      margin: 0 7px 0 6px;
+    }
+    .side-link.active-link .nav-dot {
+      background: #ffffff;
+      border-color: #ffffff;
+    }
+    .topbar-profil {
+      color: var(--sky-blue);
+      font-weight: 700;
+      font-size: .8rem;
+      letter-spacing: .2px;
+      white-space: nowrap;
     }
     .side-link:hover {
       background: rgba(2, 132, 199, 0.2);
@@ -247,6 +262,16 @@
     ::-webkit-scrollbar { width: 6px; }
     ::-webkit-scrollbar-thumb { background: #c9ddd0; border-radius: 3px; }
     body.modal-open { padding-right: 0 !important; }
+    /* Fenêtre embarquée dans le hub SYGET d'INJS LMD : aucune nav bar
+       (barre latérale et barre de titre portées par le hub). */
+    body.syget-fenetre .app-shell { padding: 0; gap: 0; }
+    body.syget-fenetre .app-main {
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      min-height: 100vh;
+    }
+    body.syget-fenetre .content-wrap { padding: 14px 10px 24px; }
     @media (max-width: 992px) {
       .app-shell {
         flex-direction: column;
@@ -264,10 +289,11 @@
   </style>
   {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="{% if syget_fenetre_embed %}syget-fenetre{% endif %}">
 
 {% if user.is_authenticated %}
 <div class="app-shell">
+  {% if not syget_fenetre_embed %}
   <aside class="app-sidebar">
     <a class="brand" href="{% url 'home' %}" title="Système de Gestion des Emplois du Temps - INJS Abidjan">
       <span class="brand-mark"><i class="bi bi-award-fill"></i></span>
@@ -279,45 +305,42 @@
 
     <div class="sidebar-title">Navigation</div>
     <a class="side-link {% block nav_home %}{% endblock %}" href="{% url 'home' %}">
-      <i class="bi bi-house-door"></i>Accueil
+      <span class="nav-dot" aria-hidden="true"></span>Accueil
     </a>
     {% if perms.formations.view_formation %}
     <a class="side-link {% block nav_formations %}{% endblock %}" href="{% url 'formations:list' %}">
-      <i class="bi bi-journal-bookmark"></i>Formations
+      <span class="nav-dot" aria-hidden="true"></span>Formations
     </a>
     {% endif %}
     {% if perms.auditeurs.view_auditeur %}
     <a class="side-link {% block nav_auditeurs %}{% endblock %}" href="{% url 'auditeurs:list' %}">
-      <i class="bi bi-people"></i>Étudiants
+      <span class="nav-dot" aria-hidden="true"></span>Auditeurs
     </a>
     {% endif %}
     {% if perms.formations.view_formateur %}
     <a class="side-link {% block nav_formateurs %}{% endblock %}" href="{% url 'formations:formateurs_list' %}">
-      <i class="bi bi-person-badge"></i>Enseignants
+      <span class="nav-dot" aria-hidden="true"></span>Formateurs
     </a>
     {% endif %}
     {% if perms.parametrage.view_parametregeneral %}
     <a class="side-link {% block nav_parametrage %}{% endblock %}" href="{% url 'parametrage:index' %}">
-      <i class="bi bi-sliders"></i>Paramétrage
+      <span class="nav-dot" aria-hidden="true"></span>Paramétrage
     </a>
     {% endif %}
     {% if perms.formations.view_formation %}
     <a class="side-link {% block nav_simulation %}{% endblock %}" href="{% url 'simulation:index' %}">
-      <i class="bi bi-calculator"></i>Simulation
+      <span class="nav-dot" aria-hidden="true"></span>Simulation
     </a>
     {% endif %}
     {% if user.is_staff %}
-    <a class="side-link" href="{% url 'admin:index' %}">
-      <i class="bi bi-shield-lock"></i>Administration
+    <a class="side-link {% block nav_admin %}{% endblock %}" href="{% url 'admin:index' %}">
+      <span class="nav-dot" aria-hidden="true"></span>Administration
     </a>
     {% endif %}
-    <a class="side-link {% block nav_livrables %}{% endblock %}" href="{% url 'livrables_index' %}" style="background: rgba(16, 185, 129, 0.16); color: #a7f3d0;">
-      <i class="bi bi-cloud-arrow-down-fill" style="color:#34d399;"></i>Télécharger Livrables
-    </a>
 
     <div class="sidebar-footer">
-      <div class="small text-muted mb-2">
-        <i class="bi bi-person-circle me-1"></i>{{ user.get_username }}
+      <div class="small fw-semibold mb-2" style="color:#ffffff;">
+        <i class="bi bi-person-circle me-1"></i>Connecté : {{ user.get_username }}
       </div>
       <form method="post" action="{% url 'logout' %}" class="m-0">
         {% csrf_token %}
@@ -327,12 +350,15 @@
       </form>
     </div>
   </aside>
+  {% endif %}
 
   <div class="app-main">
+    {% if not syget_fenetre_embed %}
     <div class="main-topbar">
       <div class="topbar-title">{% block topbar_title %}Tableau de bord{% endblock %}</div>
-      <div class="topbar-actions"></div>
+      <div class="topbar-actions">{% block topbar_actions %}<span class="topbar-profil">Profil : {{ profil_edt }} • Actif</span>{% endblock %}</div>
     </div>
+    {% endif %}
     <main class="content-wrap">
       {% if perimetre_gestionnaire_limite %}
       <div class="alert alert-info border-0 shadow-sm mb-3 py-2 px-3" role="status">
@@ -387,6 +413,7 @@
   }
   document.querySelectorAll('input[type="date"]').forEach(el => {
     if (el.closest(".modal")) return;
+    if (el._flatpickr) return; // déjà initialisé (ré-injection d'un fragment)
     if (window.flatpickr) flatpickr(el, { dateFormat: "Y-m-d", allowInput: true });
   });
 
@@ -467,7 +494,7 @@
     pendingConfirmForm = null;
   });
 
-  document.addEventListener("submit", function (event) {
+  const sygetConfirmSubmitHandler = function (event) {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
     if (bypassConfirmationForForm === form) {
@@ -484,7 +511,14 @@
     confirmModalBody.textContent = message;
     applyConfirmVisual(confirmVisualType(form, submitter));
     confirmModal.show();
-  });
+  };
+  // Écouteur unique : la ré-injection d'un fragment remplace la modale de
+  // confirmation, on retire l'ancien écouteur (modale détachée sinon).
+  if (window.__sygetConfirmSubmitHandler) {
+    document.removeEventListener("submit", window.__sygetConfirmSubmitHandler);
+  }
+  window.__sygetConfirmSubmitHandler = sygetConfirmSubmitHandler;
+  document.addEventListener("submit", sygetConfirmSubmitHandler);
 </script>
 {% block extra_js %}{% endblock %}
 </body>

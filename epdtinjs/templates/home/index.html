@@ -4,87 +4,179 @@
 
 {% block extra_css %}
 <style>
-  .stat-card { border-left: 4px solid var(--stat-color) !important; border-radius: 12px; }
+  /* ── Design premium SYGET — couleurs de texte inchangées ─────────────
+     Profondeur (ombres portées douces), rayons généreux, accents dégradés,
+     micro-interactions (lift au survol), typographie soignée (tabular-nums,
+     lettres espacées sur les libellés). Les couleurs de texte d'origine
+     (#0f172a, teintes des tuiles, chiffres des référentiels…) sont conservées. */
+  .syget-page { --rayon: 18px; --ombre: 0 12px 32px rgba(2, 32, 64, .08), 0 2px 6px rgba(2, 32, 64, .05); }
+
+  .syget-carte {
+    border: 0 !important;
+    border-radius: var(--rayon) !important;
+    box-shadow: var(--ombre);
+    background: #fff;
+  }
+  .syget-carte > .card-header {
+    background: #fff;
+    border-bottom: 1px solid #eef2f7;
+    border-radius: var(--rayon) var(--rayon) 0 0 !important;
+  }
+  .syget-titre-carte { display: flex; align-items: center; gap: .65rem; }
+  .syget-titre-carte > .bi, .syget-titre-carte > i {
+    width: 32px; height: 32px; flex: 0 0 32px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 10px; font-size: .95rem;
+    color: #0a2540; background: #eef4ff;
+  }
+
+  /* Bandeau de bienvenue */
+  .syget-hero {
+    border: 1px solid #e3edff;
+    border-radius: var(--rayon);
+    background: linear-gradient(120deg, #f8fbff 0%, #f1f6ff 60%, #eef4ff 100%);
+    box-shadow: var(--ombre);
+    padding: 1.35rem 1.6rem;
+  }
+  .syget-hero .btn-cta {
+    border: 0; border-radius: 999px;
+    box-shadow: 0 8px 20px rgba(13, 110, 253, .28);
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .syget-hero .btn-cta:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(13, 110, 253, .34); }
+
+  /* Cartes statistiques */
+  .stat-card {
+    position: relative;
+    border: 0 !important;
+    border-radius: var(--rayon) !important;
+    box-shadow: var(--ombre);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--stat-color) 7%, #fff) 0%, #fff 55%);
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .stat-card::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+    background: linear-gradient(90deg, var(--stat-color), color-mix(in srgb, var(--stat-color) 25%, transparent));
+  }
+  .stat-card:hover { transform: translateY(-3px); box-shadow: 0 18px 40px rgba(2, 32, 64, .12), 0 4px 10px rgba(2, 32, 64, .06); }
   .stat-icon-wrap {
-    width: 44px; height: 44px;
-    border-radius: 10px;
+    width: 46px; height: 46px;
+    border-radius: 14px;
     display: flex; align-items: center; justify-content: center;
-    font-size: 1.3rem;
+    font-size: 1.25rem;
     color: var(--stat-color);
-    background: color-mix(in srgb, var(--stat-color) 12%, transparent);
+    background: color-mix(in srgb, var(--stat-color) 13%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stat-color) 22%, transparent);
+  }
+  .stat-valeur { font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+  .stat-libelle { font-size: .74rem; text-transform: uppercase; letter-spacing: .9px; font-weight: 700; }
+
+  /* Tableau des formations récentes */
+  .syget-table thead th {
+    font-size: .72rem; text-transform: uppercase; letter-spacing: .8px;
+    color: #64748b; font-weight: 700; background: #f8fafc; border-bottom: 1px solid #eef2f7;
+  }
+  .syget-table tbody tr { transition: background .15s ease; }
+  .syget-table tbody tr:hover { background: #f8fbff; }
+  .syget-table td { border-color: #f1f5f9; }
+
+  /* Tuiles d'accès rapide */
+  .tuile-premium {
+    display: flex; align-items: center; gap: .7rem;
+    height: 100%; padding: .85rem 1rem;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
+    background: var(--bg);
+    color: var(--fg);
+    text-decoration: none;
+    transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+  }
+  .tuile-premium:hover {
+    background: var(--bg-h);
+    color: var(--fg);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px color-mix(in srgb, var(--fg) 18%, transparent);
+  }
+  .tuile-premium .tuile-icone {
+    width: 34px; height: 34px; flex: 0 0 34px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 10px; font-size: 1rem;
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 12%, #fff);
+  }
+  .tuile-premium .tuile-fleche { margin-left: auto; opacity: 0; transform: translateX(-4px); transition: opacity .18s ease, transform .18s ease; }
+  .tuile-premium:hover .tuile-fleche { opacity: .85; transform: translateX(0); }
+
+  /* Blocs référentiels */
+  .ref-bloc { padding: .65rem .25rem; border-radius: 14px; transition: background .18s ease; }
+  .ref-bloc:hover { background: color-mix(in srgb, var(--c) 7%, transparent); }
+  .ref-chiffre {
+    width: 52px; height: 52px; margin: 0 auto .35rem;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 16px; font-size: 1.35rem; font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--c);
+    background: color-mix(in srgb, var(--c) 12%, #fff);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 20%, transparent);
+  }
+
+  /* Liens de pied de carte */
+  .syget-lien-pied {
+    display: inline-flex; align-items: center; gap: .4rem;
+    padding: .35rem .8rem; border-radius: 999px;
+    transition: background .15s ease;
+  }
+  .syget-lien-pied:hover { background: #f1f5f9; }
+
+  /* Accessibilité : anneau de focus visible, mouvement respecté */
+  .syget-page a:focus-visible, .syget-page .btn:focus-visible {
+    outline: 3px solid rgba(13, 110, 253, .35); outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .syget-page * { transition: none !important; transform: none !important; }
   }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid px-4">
+<div class="container-fluid px-4 syget-page">
 
   <!-- En-tête de bienvenue -->
-  <div class="row align-items-center mb-5">
-    <div class="col">
+  <div class="syget-hero d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
       <h1 class="fw-bold mb-1" style="font-size:1.9rem;color:#0f172a;">
-        Bonjour, {{ user.get_username }} <span style="font-size:1.5rem;">👋</span>
+        Bonjour, {{ user.get_username }}
       </h1>
       <p class="text-muted mb-0">
-        {{ today|date:"l d F Y" }} &mdash; Voici un aperçu de votre activité
+        {{ today_libelle }} &mdash; Voici un aperçu de votre activité
       </p>
     </div>
-    <div class="col-auto">
+    <div>
       {% if perms.formations.add_formation %}
-      <a href="{% url 'formations:create' %}" class="btn btn-primary px-4 py-2 rounded-3 fw-semibold">
+      <a href="{% url 'formations:create' %}" class="btn btn-primary btn-cta px-4 py-2 fw-semibold">
         <i class="bi bi-plus-circle me-2"></i>Nouvelle formation
       </a>
       {% endif %}
     </div>
   </div>
 
-  <!-- Bannière d'accès direct aux 7 livrables téléchargeables -->
-  <div class="alert border-0 shadow-sm rounded-4 p-3 px-4 mb-4 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3"
-       style="background: linear-gradient(135deg, #0a2540 0%, #0284c7 100%); color: #fff;">
-    <div class="d-flex align-items-center gap-3">
-      <span class="rounded-3 d-inline-flex align-items-center justify-content-center flex-shrink-0"
-            style="width:44px;height:44px;background:rgba(255,255,255,.18);font-size:1.35rem;">
-        <i class="bi bi-cloud-arrow-down-fill"></i>
-      </span>
-      <div>
-        <div class="fw-bold">Les 7 fichiers livrables SYGET-INJS sont prêts à télécharger</div>
-        <div class="small" style="color:#e0f2fe;">
-          Code source, Copie complète, Captures des modules, Export menus, Export séances, Exemples exportés &amp; Manuel de fonctionnement.
-        </div>
-      </div>
-    </div>
-    <div class="d-flex flex-wrap gap-2 flex-shrink-0">
-      <a href="{% url 'livrables_index' %}" class="btn btn-light rounded-pill fw-bold px-3">
-        <i class="bi bi-folder2-open me-1 text-primary"></i>Ouvrir les 7 téléchargements
-      </a>
-      <a href="{% url 'livrable_download' 'tout-en-un' %}" target="_blank" rel="noopener" class="btn btn-outline-light rounded-pill fw-semibold px-3">
-        <i class="bi bi-download me-1"></i>Tout en 1 ZIP
-      </a>
-    </div>
-  </div>
-
   <!-- ── Statistiques globales ── -->
-  <div class="row g-3 mb-5">
+  <div class="row g-3 mb-4">
     {% for stat in stats %}
     <div class="col-6 col-md-3">
-      <div class="card h-100 overflow-hidden stat-card" data-stat-color="{{ stat.color }}">
+      <div class="card h-100 stat-card" style="--stat-color: {{ stat.color }};">
         <div class="card-body py-3 px-4">
-          <div class="d-flex justify-content-between align-items-start">
-            <div>
-              <p class="text-muted mb-1" style="font-size:.78rem;text-transform:uppercase;letter-spacing:.6px;font-weight:600;">
-                {{ stat.label }}
-              </p>
-              <div class="fw-bold" style="font-size:2rem;color:#0f172a;line-height:1.1;">
-                {{ stat.valeur }}
-              </div>
-              {% if stat.sous_texte %}
-              <p class="text-muted mb-0 mt-1" style="font-size:.78rem;">{{ stat.sous_texte }}</p>
-              {% endif %}
-            </div>
-            <div class="stat-icon-wrap">
-              <i class="{{ stat.icon }}"></i>
-            </div>
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <p class="text-muted mb-0 stat-libelle">{{ stat.label }}</p>
+            <span class="stat-icon-wrap"><i class="{{ stat.icon }}" aria-hidden="true"></i></span>
           </div>
+          <div class="fw-bold stat-valeur" style="font-size:2.1rem;color:#0f172a;line-height:1.05;">
+            {{ stat.valeur }}
+          </div>
+          {% if stat.sous_texte %}
+          <p class="text-muted mb-0 mt-1" style="font-size:.78rem;">{{ stat.sous_texte }}</p>
+          {% endif %}
         </div>
       </div>
     </div>
@@ -95,10 +187,11 @@
 
     <!-- ── Formations récentes ── -->
     <div class="col-lg-7">
-      <div class="card h-100">
-        <div class="card-header bg-transparent border-bottom d-flex justify-content-between align-items-center py-3 px-4">
-          <span class="fw-bold" style="color:#0f172a;">
-            <i class="bi bi-mortarboard me-2 text-primary"></i>Formations récentes
+      <div class="card h-100 syget-carte">
+        <div class="card-header d-flex justify-content-between align-items-center py-3 px-4">
+          <span class="fw-bold syget-titre-carte" style="color:#0f172a;">
+            <i class="bi bi-journal-bookmark-fill" aria-hidden="true"></i>
+            Formations récentes
           </span>
           {% if perms.formations.view_formation %}
           <a href="{% url 'formations:list' %}" class="btn btn-sm btn-outline-primary rounded-pill px-3">
@@ -108,15 +201,15 @@
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">
-            <table class="table table-hover mb-0">
-              <thead class="table-light">
+            <table class="table table-hover mb-0 syget-table">
+              <thead>
                 <tr>
-                  <th class="px-4">Intitulé</th>
-                  <th>Type</th>
-                  <th>Vague</th>
-                  <th class="text-center">Inscrits</th>
-                  <th class="text-center">Groupes</th>
-                  <th></th>
+                  <th class="px-4">INTITULÉ</th>
+                  <th>TYPE</th>
+                  <th>VAGUE</th>
+                  <th class="text-center">INSCRITS</th>
+                  <th class="text-center">GROUPES</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -162,81 +255,72 @@
     <div class="col-lg-5 d-flex flex-column gap-4">
 
       <!-- Accès rapides -->
-      <div class="card">
-        <div class="card-header bg-transparent border-bottom py-3 px-4 fw-bold" style="color:#0f172a;">
-          <i class="bi bi-lightning-charge me-2 text-warning"></i>Accès rapides
+      <div class="card syget-carte">
+        <div class="card-header py-3 px-4">
+          <span class="fw-bold syget-titre-carte" style="color:#0f172a;">
+            <i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>
+            Accès rapides
+          </span>
         </div>
         <div class="card-body px-4 py-3">
           <div class="row g-2">
             {% if perms.formations.add_formation %}
             <div class="col-6">
-              <a href="{% url 'formations:create' %}" class="text-decoration-none">
-                <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
-                     style="background:#eff6ff;color:#1d4ed8;transition:background .2s;"
-                     onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='#eff6ff'">
-                  <i class="bi bi-mortarboard-fill fs-5"></i>
-                  <span class="fw-semibold small">Nouvelle formation</span>
-                </div>
+              <a href="{% url 'formations:create' %}" class="tuile-premium"
+                 style="--fg:#1d4ed8;--bg:#eff6ff;--bg-h:#dbeafe;">
+                <span class="tuile-icone"><i class="bi bi-plus-circle-fill" aria-hidden="true"></i></span>
+                <span class="fw-semibold small">Nouvelle formation</span>
+                <i class="bi bi-arrow-right tuile-fleche" aria-hidden="true"></i>
               </a>
             </div>
             {% endif %}
             {% if perms.auditeurs.add_auditeur %}
             <div class="col-6">
-              <a href="{% url 'auditeurs:import' %}" class="text-decoration-none">
-                <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
-                     style="background:#f0fdf4;color:#15803d;transition:background .2s;"
-                     onmouseover="this.style.background='#dcfce7'" onmouseout="this.style.background='#f0fdf4'">
-                  <i class="bi bi-upload fs-5"></i>
-                  <span class="fw-semibold small">Importer des étudiants</span>
-                </div>
+              <a href="{% url 'auditeurs:import' %}" class="tuile-premium"
+                 style="--fg:#15803d;--bg:#f0fdf4;--bg-h:#dcfce7;">
+                <span class="tuile-icone"><i class="bi bi-upload" aria-hidden="true"></i></span>
+                <span class="fw-semibold small">Importer auditeurs</span>
+                <i class="bi bi-arrow-right tuile-fleche" aria-hidden="true"></i>
               </a>
             </div>
             {% endif %}
             {% if perms.auditeurs.view_auditeur %}
             <div class="col-6">
-              <a href="{% url 'auditeurs:list' %}" class="text-decoration-none">
-                <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
-                     style="background:#faf5ff;color:#7c3aed;transition:background .2s;"
-                     onmouseover="this.style.background='#ede9fe'" onmouseout="this.style.background='#faf5ff'">
-                  <i class="bi bi-people-fill fs-5"></i>
-                  <span class="fw-semibold small">Liste des étudiants</span>
-                </div>
+              <a href="{% url 'auditeurs:list' %}" class="tuile-premium"
+                 style="--fg:#7c3aed;--bg:#faf5ff;--bg-h:#ede9fe;">
+                <span class="tuile-icone"><i class="bi bi-people-fill" aria-hidden="true"></i></span>
+                <span class="fw-semibold small">Liste auditeurs</span>
+                <i class="bi bi-arrow-right tuile-fleche" aria-hidden="true"></i>
               </a>
             </div>
             {% endif %}
             {% if perms.formations.add_formateur %}
             <div class="col-6">
-              <a href="{% url 'formations:formateurs_import_page' %}" class="text-decoration-none">
-                <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
-                     style="background:#ecfeff;color:#0e7490;transition:background .2s;"
-                     onmouseover="this.style.background='#cffafe'" onmouseout="this.style.background='#ecfeff'">
-                  <i class="bi bi-person-badge fs-5"></i>
-                  <span class="fw-semibold small">Importer des enseignants</span>
-                </div>
+              <a href="{% url 'formations:formateurs_import_page' %}" class="tuile-premium"
+                 style="--fg:#0e7490;--bg:#ecfeff;--bg-h:#cffafe;">
+                <span class="tuile-icone"><i class="bi bi-person-plus-fill" aria-hidden="true"></i></span>
+                <span class="fw-semibold small">Importer formateurs</span>
+                <i class="bi bi-arrow-right tuile-fleche" aria-hidden="true"></i>
               </a>
             </div>
             {% endif %}
             {% if perms.parametrage.view_parametregeneral %}
             <div class="col-6">
-              <a href="{% url 'parametrage:index' %}" class="text-decoration-none">
-                <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
-                     style="background:#fff7ed;color:#c2410c;transition:background .2s;"
-                     onmouseover="this.style.background='#ffedd5'" onmouseout="this.style.background='#fff7ed'">
-                  <i class="bi bi-sliders fs-5"></i>
-                  <span class="fw-semibold small">Paramétrage</span>
-                </div>
+              <a href="{% url 'parametrage:index' %}" class="tuile-premium"
+                 style="--fg:#c2410c;--bg:#fff7ed;--bg-h:#ffedd5;">
+                <span class="tuile-icone"><i class="bi bi-sliders" aria-hidden="true"></i></span>
+                <span class="fw-semibold small">Paramétrage</span>
+                <i class="bi bi-arrow-right tuile-fleche" aria-hidden="true"></i>
               </a>
             </div>
             {% endif %}
             {% if perms.seances.view_seance %}
             <div class="col-6">
-              <a href="{% url 'seances:chevauchements' %}" class="text-decoration-none">
-                <div class="rounded-3 p-3 h-100 d-flex align-items-center gap-2"
-                     style="background:#fef2f2;color:#b91c1c;transition:background .2s;"
-                     onmouseover="this.style.background='#fee2e2'" onmouseout="this.style.background='#fef2f2'">
-                  <i class="bi bi-shield-check fs-5"></i>
-                  <span class="fw-semibold small">Chevauchements salles</span>
-                </div>
+              <a href="{% url 'seances:chevauchements' %}" class="tuile-premium"
+                 style="--fg:#b91c1c;--bg:#fef2f2;--bg-h:#fee2e2;">
+                <span class="tuile-icone"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i></span>
+                <span class="fw-semibold small">Chevauchements salles</span>
+                <i class="bi bi-arrow-right tuile-fleche" aria-hidden="true"></i>
               </a>
             </div>
             {% endif %}
@@ -245,41 +329,32 @@
       </div>
 
       <!-- Paramètres en vigueur -->
-      <div class="card">
-        <div class="card-header bg-transparent border-bottom py-3 px-4 fw-bold" style="color:#0f172a;">
-          <i class="bi bi-gear me-2 text-secondary"></i>Paramètres par défaut
+      <div class="card syget-carte">
+        <div class="card-header py-3 px-4">
+          <span class="fw-bold syget-titre-carte" style="color:#0f172a;">
+            <i class="bi bi-gear-fill" aria-hidden="true"></i>
+            Paramètres par défaut
+          </span>
         </div>
         <div class="card-body px-4 py-3">
-          <div class="row g-2 small">
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Max étudiants/groupe</div>
-              <div class="fw-bold" style="color:#0f172a;">{{ params.max_auditeurs_groupe_defaut }}</div>
+          <div class="small">
+            <div class="fw-bold mb-2" style="color:#0f172a;">
+              <i class="bi bi-person-check-fill me-2 text-secondary" aria-hidden="true"></i>
+              Max auditeurs / groupe : {{ params.max_auditeurs_groupe_defaut }}
             </div>
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Session matin</div>
-              <div class="fw-bold" style="color:#0f172a;">
-                {{ params.matin_heure_debut_defaut|time:"H:i" }} – {{ params.matin_heure_fin_defaut|time:"H:i" }}
-              </div>
+            <div class="text-muted mb-2">
+              <i class="bi bi-clock-fill me-2" aria-hidden="true"></i>
+              Session matin : {{ params.matin_heure_debut_defaut|time:"H:i" }} - {{ params.matin_heure_fin_defaut|time:"H:i" }}
+              &nbsp;|&nbsp;
+              Après-midi : {{ params.soir_heure_debut_defaut|time:"H:i" }} - {{ params.soir_heure_fin_defaut|time:"H:i" }}
             </div>
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Session après-midi</div>
-              <div class="fw-bold" style="color:#0f172a;">
-                {{ params.soir_heure_debut_defaut|time:"H:i" }} – {{ params.soir_heure_fin_defaut|time:"H:i" }}
-              </div>
-            </div>
-            <div class="col-6">
-              <div class="text-muted mb-1" style="font-size:.75rem;text-transform:uppercase;letter-spacing:.5px;">Jours actifs</div>
-              <div class="d-flex flex-wrap gap-1 mt-1">
-                {% for jour in jours_labels %}
-                <span class="badge bg-primary bg-opacity-10 text-primary" style="font-size:.7rem;">{{ jour }}</span>
-                {% empty %}
-                <span class="text-muted">—</span>
-                {% endfor %}
-              </div>
+            <div class="fw-semibold" style="color:#0284c7;">
+              <i class="bi bi-calendar-week-fill me-2" aria-hidden="true"></i>
+              Jours actifs : {{ jours_labels|join:" • " }}
             </div>
           </div>
           <div class="mt-3 pt-2 border-top">
-            <a href="{% url 'parametrage:index' %}" class="text-decoration-none text-muted small">
+            <a href="{% url 'parametrage:index' %}" class="syget-lien-pied text-decoration-none text-muted small">
               <i class="bi bi-pencil me-1"></i>Modifier les paramètres
             </a>
           </div>
@@ -287,31 +362,42 @@
       </div>
 
       <!-- Référentiels -->
-      <div class="card">
-        <div class="card-header bg-transparent border-bottom py-3 px-4 fw-bold" style="color:#0f172a;">
-          <i class="bi bi-card-list me-2 text-info"></i>Référentiels
+      <div class="card syget-carte">
+        <div class="card-header py-3 px-4">
+          <span class="fw-bold syget-titre-carte" style="color:#0f172a;">
+            <i class="bi bi-card-list" aria-hidden="true"></i>
+            Référentiels
+          </span>
         </div>
         <div class="card-body px-4 py-3">
           <div class="row g-2 text-center">
             <div class="col-3">
-              <div class="fw-bold fs-4" style="color:#3b82f6;">{{ stats_ref.nb_types }}</div>
-              <div class="text-muted" style="font-size:.73rem;">Types</div>
+              <div class="ref-bloc" style="--c:#3b82f6;">
+                <div class="ref-chiffre">{{ stats_ref.nb_types }}</div>
+                <div class="text-muted" style="font-size:.73rem;">Types</div>
+              </div>
             </div>
             <div class="col-3">
-              <div class="fw-bold fs-4" style="color:#10b981;">{{ stats_ref.nb_modules }}</div>
-              <div class="text-muted" style="font-size:.73rem;">Modules</div>
+              <div class="ref-bloc" style="--c:#10b981;">
+                <div class="ref-chiffre">{{ stats_ref.nb_modules }}</div>
+                <div class="text-muted" style="font-size:.73rem;">Modules</div>
+              </div>
             </div>
             <div class="col-3">
-              <div class="fw-bold fs-4" style="color:#f59e0b;">{{ stats_ref.nb_grades }}</div>
-              <div class="text-muted" style="font-size:.73rem;">Niveaux</div>
+              <div class="ref-bloc" style="--c:#f59e0b;">
+                <div class="ref-chiffre">{{ stats_ref.nb_grades }}</div>
+                <div class="text-muted" style="font-size:.73rem;">Niveaux</div>
+              </div>
             </div>
             <div class="col-3">
-              <div class="fw-bold fs-4" style="color:#8b5cf6;">{{ stats_ref.nb_vagues }}</div>
-              <div class="text-muted" style="font-size:.73rem;">Vagues</div>
+              <div class="ref-bloc" style="--c:#8b5cf6;">
+                <div class="ref-chiffre">{{ stats_ref.nb_vagues }}</div>
+                <div class="text-muted" style="font-size:.73rem;">Vagues</div>
+              </div>
             </div>
           </div>
           <div class="mt-3 pt-2 border-top">
-            <a href="{% url 'parametrage:index' %}" class="text-decoration-none text-muted small">
+            <a href="{% url 'parametrage:index' %}" class="syget-lien-pied text-decoration-none text-muted small">
               <i class="bi bi-arrow-right me-1"></i>Gérer les référentiels
             </a>
           </div>
@@ -321,10 +407,4 @@
     </div>
   </div>
 </div>
-
-<script>
-  document.querySelectorAll('.stat-card[data-stat-color]').forEach(function (el) {
-    el.style.setProperty('--stat-color', el.dataset.statColor);
-  });
-</script>
 {% endblock %}

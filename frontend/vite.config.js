@@ -41,6 +41,23 @@ export default defineConfig(({ mode }) => {
     },
   }
 
+  // L'administration Django ne doit jamais transiter par le port 3000, exposé
+  // au public via le proxy/le tunnel : elle reste réservée à
+  // http://127.0.0.1:8000/admin/. Blocage ciblé sur le segment exact 'admin'
+  // uniquement : les routes SPA /administration/… et les fichiers
+  // /static/admin/… ne sont pas concernés.
+  const blocageAdmin = (server) => {
+    server.middlewares.use((req, res, next) => {
+      const chemin = decodeURIComponent((req.url || '').split('?')[0])
+      if (chemin === '/admin' || chemin.startsWith('/admin/')) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+        res.end('Not Found')
+        return
+      }
+      next()
+    })
+  }
+
   return {
     plugins: [
       react(),
@@ -51,17 +68,11 @@ export default defineConfig(({ mode }) => {
       // /static/admin/… ne sont pas concernés.
       {
         name: 'injs-blocage-admin',
-        configureServer(server) {
-          server.middlewares.use((req, res, next) => {
-            const chemin = decodeURIComponent((req.url || '').split('?')[0])
-            if (chemin === '/admin' || chemin.startsWith('/admin/')) {
-              res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
-              res.end('Not Found')
-              return
-            }
-            next()
-          })
-        },
+        // Même blocage sur le serveur de développement ET sur le serveur de
+        // prévisualisation (`vite preview`) : sans configurePreviewServer, le
+        // repli SPA de preview répondrait 200 sur /admin/ au lieu de 404.
+        configureServer: blocageAdmin,
+        configurePreviewServer: blocageAdmin,
       },
     ],
     resolve: { alias },
@@ -80,6 +91,10 @@ export default defineConfig(({ mode }) => {
         // proxifié : voir le plugin injs-blocage-admin ci-dessus.
         '/static': proxyOpts,
         '/media': proxyOpts,
+        // Fenêtres SYGET embarquées par le hub : sans ce proxy, le serveur
+        // Vite renverrait l'index SPA et chaque iframe réafficherait
+        // l'application INJS LMD au lieu d'epdtinjs (bug constaté en aperçu).
+        '/syget-app': proxyOpts,
       },
     },
     // Serveur de PRÉVISUALISATION (`vite preview`) : sert le bundle de
@@ -95,6 +110,7 @@ export default defineConfig(({ mode }) => {
         '/api': proxyOpts,
         '/static': proxyOpts,
         '/media': proxyOpts,
+        '/syget-app': proxyOpts,
       },
     },
     build: {

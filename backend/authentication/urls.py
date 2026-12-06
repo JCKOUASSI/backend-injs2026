@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path('login/', views.login_view, name='auth-login'),
+    path('demo-autologin/', views.demo_autologin_view, name='auth-demo-autologin'),
     path('mfa/verify/', views.mfa_verify_view, name='auth-mfa-verify'),
     path('mfa/setup/', views.mfa_setup_view, name='auth-mfa-setup'),
     path('mfa/confirm/', views.mfa_confirm_view, name='auth-mfa-confirm'),

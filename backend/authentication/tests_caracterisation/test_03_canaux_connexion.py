@@ -12,8 +12,12 @@ Comportement actuel de ``POST /api/auth/login/`` (``authentication/views.py``) :
 * l'endpoint est limité à 20 tentatives par minute et par IP (réglage
   ``login`` du limiteur DRF).
 """
+import os
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -282,3 +286,46 @@ class CookieRafraichissementTests(_IsolationLimiteurTestCase):
         self.assertEqual(cookie['path'], '/api/auth/')
         # Le corps contient encore le refresh (rétrocompatibilité mobile).
         self.assertIn('refresh', reponse.json())
+
+
+class AutoConnexionDemoTests(_IsolationLimiteurTestCase):
+    """``/api/auth/demo-autologin/`` — accès direct aux hubs en aperçu/démo.
+
+    L'endpoint n'existe que lorsque ``DEBUG=True`` ET ``DEMO_ADMIN_AUTOLOGIN=1``
+    (mêmes garde-fous que ``DemoAdminAutoLoginMiddleware``) ; sinon 404, y
+    compris pour un compte administrateur authentifié.
+    """
+
+    URL = '/api/auth/demo-autologin/'
+
+    @classmethod
+    def setUpTestData(cls):
+        ensure_role_groups()
+        cls.admin = _creer('admin_demo', 'ADMIN', is_superuser=True, is_staff=True)
+
+    @override_settings(DEBUG=True)
+    @mock.patch.dict(os.environ, {'DEMO_ADMIN_AUTOLOGIN': '1'})
+    def test_ouvert_en_dev_demo_delivre_acces_et_refresh(self):
+        resp = self.client.post(self.URL)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp.data['access'])
+        self.assertTrue(resp.data['refresh'])
+        self.assertEqual(resp.data['user']['username'], 'admin_demo')
+        self.assertIn('refresh_token', resp.cookies)
+
+    @override_settings(DEBUG=True)
+    @mock.patch.dict(os.environ, {'DEMO_ADMIN_AUTOLOGIN': '1', 'DEMO_ADMIN_USERNAME': 'admin_demo'})
+    def test_compte_cible_par_demo_admin_username(self):
+        resp = self.client.get(self.URL)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['user']['username'], 'admin_demo')
+
+    @override_settings(DEBUG=False)
+    @mock.patch.dict(os.environ, {'DEMO_ADMIN_AUTOLOGIN': '1'})
+    def test_inexistant_hors_debug(self):
+        self.assertEqual(self.client.post(self.URL).status_code, status.HTTP_404_NOT_FOUND)
+
+    @override_settings(DEBUG=True)
+    @mock.patch.dict(os.environ, {'DEMO_ADMIN_AUTOLOGIN': '0'})
+    def test_inexistant_sans_drapeau_demo(self):
+        self.assertEqual(self.client.post(self.URL).status_code, status.HTTP_404_NOT_FOUND)

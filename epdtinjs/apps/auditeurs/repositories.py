@@ -14,7 +14,7 @@ from .models import Auditeur
 class AuditeurRepository(BaseRepository[Auditeur]):
     """Accès données pour Auditeur."""
 
-    PAGE_SIZE = 50
+    PAGE_SIZE = 12  # aligné sur la pagination de production (capture répertoire)
 
     def get_by_id(self, pk: int) -> Optional[Auditeur]:
         """Retourne un Auditeur par pk ou None."""

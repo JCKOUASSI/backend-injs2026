@@ -52,6 +52,7 @@ describe('context/AuthContext', () => {
     vi.clearAllMocks()
     window.localStorage.clear()
     window.__loginResult = undefined
+    vi.unstubAllEnvs()
   })
 
   it('enregistre le callback d’expiration de session', () => {
@@ -63,6 +64,27 @@ describe('context/AuthContext', () => {
     renderProbe(<Probe />)
     await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('anonymous'))
     expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('sans jeton, auto-connexion démo disponible : ouvre la session sans fenêtre de connexion', async () => {
+    const user = makeUser('ADMIN', { username: 'admin-demo' })
+    vi.stubEnv('VITE_DEMO_AUTOLOGIN', '1')
+    api.post.mockImplementation((url) =>
+      url === '/auth/demo-autologin/'
+        ? Promise.resolve({ data: makeLoginResponse(user, { refreshInCookie: true }) })
+        : Promise.resolve({ data: {} }),
+    )
+    renderProbe(<Probe />)
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('auth:admin-demo:ADMIN'))
+    expect(api.post).toHaveBeenCalledWith('/auth/demo-autologin/')
+    expect(window.localStorage.getItem('access_token')).toBe('access.jwt')
+    vi.unstubAllEnvs()
+  })
+
+  it('sans jeton ni drapeau VITE_DEMO_AUTOLOGIN : visiteur anonyme, aucun appel', async () => {
+    renderProbe(<Probe />)
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('anonymous'))
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('avec jeton et profil autorisé : restaure la session', async () => {

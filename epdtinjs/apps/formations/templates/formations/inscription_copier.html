@@ -25,7 +25,7 @@
   {% if messages %}
   {% for message in messages %}
   <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show">
-    {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    {{ message }}<button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
   </div>
   {% endfor %}
   {% endif %}
@@ -104,7 +104,7 @@
           <table class="table table-sm table-hover align-middle mb-0">
             <thead class="table-light sticky-top">
               <tr>
-                <th style="width: 40px;"></th>
+                <th style="width: 40px;">Actions</th>
                 <th>Nom / Prénom</th>
                 <th>Matricule</th>
                 <th>Niveau</th>

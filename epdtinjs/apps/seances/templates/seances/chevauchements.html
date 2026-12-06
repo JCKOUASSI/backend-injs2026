@@ -1,14 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Chevauchements de salles{% endblock %}
 {% block nav_formations %}active-link{% endblock %}
+{% block topbar_title %}Contrôle des chevauchements &amp; Journal d'audit{% endblock %}
+
+{% block extra_css %}{% include "_premium_design.html" %}{% endblock %}
 
 {% block content %}
-<div class="container-fluid px-4">
+<div class="container-fluid px-4" syget-page>
 
-  <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
+  <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2" syget-hero">
     <div>
       <h1 class="fw-bold mb-1" style="font-size:1.7rem;color:#0f172a;">
-        <i class="bi bi-shield-check me-2 text-primary"></i>Chevauchements de salles
+        <i class="bi bi-shield-check me-2 text-primary"></i>Contrôle de non-collision des salles et formateurs
       </h1>
       <p class="text-muted mb-0">
         Vérifie qu'aucune salle n'est utilisée par deux formations différentes le même jour sur des créneaux qui se chevauchent.
@@ -25,7 +28,7 @@
   <div class="mb-3">
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3">
-      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      {{ message }}<button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -191,8 +194,11 @@
   </div>
   {% else %}
   <div class="alert alert-success border-0 shadow-sm rounded-3 mb-4">
-    <i class="bi bi-check-circle-fill me-2"></i>
-    <strong>Aucun conflit horaire détecté</strong> : aucune salle n'est occupée par deux formations différentes sur le même créneau.
+    <div class="fw-bold">
+      <i class="bi bi-check-circle-fill me-2"></i>
+      Aucun chevauchement de salle ni de formateur détecté sur les {{ nb_seances_planifiees }} séances planifiées.
+    </div>
+    <div class="small mt-1" style="color:#15803d;">{{ perimetre_ligne }}</div>
   </div>
   {% endif %}
 
@@ -290,6 +296,54 @@
             <span class="text-muted">Aucune salle partagée entre les formations sur la période.</span>
           {% endif %}
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Journal d'audit intégré à la fenêtre (traçabilité du planning) ─── -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header py-3 px-4 bg-white border-bottom">
+      <h6 class="mb-0 fw-bold" style="color:#0f172a;">
+        <i class="bi bi-clock-history me-2 text-primary"></i>Journal de traçabilité &amp; Audit des opérations de planning
+        (<a href="{% url 'seances:audit_list' %}" class="text-decoration-none">/seances/audit/</a>)
+      </h6>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="px-4 text-uppercase small">Horodatage</th>
+              <th class="text-uppercase small">Utilisateur</th>
+              <th class="text-uppercase small">Action</th>
+              <th class="text-uppercase small">Cible</th>
+              <th class="text-uppercase small">Détails techniques</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in audit_logs %}
+            <tr>
+              <td class="px-4 text-muted small">{{ log.created_at|date:"d/m/Y H:i" }}</td>
+              <td>{{ log.actor.username|default:"—" }}</td>
+              <td><span class="badge text-bg-info text-uppercase">{{ log.action }}</span></td>
+              <td>
+                {% if log.groupe %}{{ log.groupe.nom }} (Formation)
+                {% elif log.seance %}Séance du {{ log.seance.date|date:"d/m/Y" }}
+                {% else %}Tous groupes (Formation){% endif %}
+              </td>
+              <td class="small text-muted" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                {{ log.details|default:"—" }}
+              </td>
+            </tr>
+            {% empty %}
+            <tr>
+              <td colspan="5" class="px-4 py-3 text-muted">
+                Aucune opération de planning journalisée pour l'instant.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

@@ -2,6 +2,13 @@
 Reverse proxy léger vers l'application SYGET (epdtinjs) pour permettre
 l'affichage natif et interactif d'epdtinjs dans le Hub SYGET d'INJS LMD
 sans appel localhost côté navigateur.
+
+SSO sans fenêtre de connexion : le proxy transmet l'utilisateur INJS LMD
+connecté via l'en-tête ``X-INJS-LMD-USER`` (lu par
+``epdtinjs/config/sso_middleware.py`` quand ``INJS_LMD_SSO_TRUSTED=1``).
+Priorité : utilisateur authentifié de la requête → paramètre ``injs_user``
+posé par le hub React (``SygetHub``) → ``INJS_LMD_SSO_USERNAME`` (défaut
+``admin``). Le paramètre est retiré de la chaîne transmise à SYGET.
 """
 
 from __future__ import annotations
@@ -37,28 +44,69 @@ def _render_pdf_page_png(pdf_bytes: bytes, page_num: int) -> tuple[bytes, int]:
 SYGET_UPSTREAM = os.environ.get("SYGET_UPSTREAM_URL", "http://127.0.0.1:8001").rstrip("/")
 PROXY_PREFIX = "/syget-app"
 
-_HTML_URL_RE = re.compile(r'(href|src|action)=(["\'])/(?!syget-app/|/)(.*?)(\2)', re.IGNORECASE)
+# ── SSO INJS LMD → SYGET (sans fenêtre de connexion) ─────────────────────
+SSO_HEADER = "X-INJS-LMD-USER"
+SSO_QUERY_PARAM = "injs_user"
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9._\-]{1,64}$")
 
 
+def _sso_username(request) -> str:
+    """Nom d'utilisateur INJS LMD à transmettre à SYGET (jamais vide)."""
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "is_authenticated", False):
+        candidat = (getattr(user, "username", "") or "").strip()
+        if _USERNAME_RE.match(candidat):
+            return candidat
+    candidat = (request.GET.get(SSO_QUERY_PARAM) or "").strip()
+    if _USERNAME_RE.match(candidat):
+        return candidat
+    return (os.environ.get("INJS_LMD_SSO_USERNAME", "admin").strip() or "admin")
+
+
+def _csrf_relaye(request, cookie_hdr: str) -> str:
+    """Jeton CSRF à relayer vers SYGET : en-tête du navigateur, sinon le cookie.
+
+    Sans ce relais, les écritures (POST/AJAX) faites depuis l'iframe SYGET
+    échouent en 403 « Jeton ou origine CSRF invalide » : SYGET serait en
+    lecture seule dans INJS LMD.
+    """
+    jeton = (request.META.get("HTTP_X_CSRFTOKEN") or "").strip()
+    if jeton:
+        return jeton
+    dans_cookie = re.search(r"csrftoken=([^;]+)", cookie_hdr or "")
+    return dans_cookie.group(1).strip() if dans_cookie else ""
+
+
+def _strip_sso_params(qs: str) -> str:
+    """Retire les paramètres internes du proxy (SSO, rendu PDF) de la requête."""
+    qs = re.sub(r"(^|&)render_page=[^&]*", "", qs)
+    qs = re.sub(rf"(^|&){SSO_QUERY_PARAM}=[^&]*", "", qs)
+    return qs.strip("&")
+
+# Attributs porteurs d'URL à préfixer : liens, ressources, formulaires ET
+# attributs htmx (hx-get/hx-post/…) — sans ces derniers, un formulaire htmx
+# sorti d'une fenêtre SYGET partirait vers l'hôte INJS LMD au lieu d'epdtinjs.
+_HTML_URL_RE = re.compile(
+    r'(href|src|action|hx-get|hx-post|hx-put|hx-patch|hx-delete)=(["\'])/(?!syget-app/|/)(.*?)(\2)',
+    re.IGNORECASE,
+)
+
+
+
+
+# Fenêtres embarquées dans le hub SYGET : le chrome des pages SYGET
+# (barre latérale + barre de titre) est retiré côté epdtinjs (base.html,
+# mode « syget_fenetre_embed » déclenché par l'en-tête SSO du proxy).
+# Reste l'administration Django (Unfold) qui n'étend pas base.html :
+# son en-tête et sa nav latérale sont masqués ici, uniquement via le proxy.
 _EMBED_HIDE_NAV_CSS = (
     "<style>"
-    ":root { --sky-blue: #1267D6 !important; --bs-primary: #1267D6 !important; --bs-primary-rgb: 18,103,214 !important; --accent: #1267D6 !important; --accent-strong: #1852B5 !important; }"
-    ".app-sidebar, .mobile-topbar, #nav-sidebar, #toggle-nav-sidebar { display: none !important; }"
-    ".app-shell { padding: 12px !important; gap: 0 !important; }"
-    ".app-main, .main-content { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }"
-    ".btn-primary, .btn-primary *, .btn-sky, .btn-sky *, .btn-accent, .btn-accent *, .btn-info, .btn-info *, .btn-dark, .btn-dark *, .nav-pills .nav-link.active, .nav-pills .nav-link.active *, .page-item.active .page-link { color: #ffffff !important; }"
-    ".btn-primary, .btn-sky, .btn-accent, .btn-info, .btn-dark, .nav-pills .nav-link.active, .page-item.active .page-link { background-color: #1267D6 !important; border-color: #1267D6 !important; color: #ffffff !important; }"
-    ".btn-primary:hover, .btn-sky:hover, .btn-accent:hover, .btn-info:hover, .btn-dark:hover { background-color: #1852B5 !important; border-color: #1852B5 !important; color: #ffffff !important; }"
-    ".btn-outline-primary, .btn-outline-info { color: #1267D6 !important; border-color: #1267D6 !important; }"
-    ".btn-outline-primary:hover, .btn-outline-primary:hover *, .btn-outline-info:hover, .btn-outline-info:hover * { background-color: #1267D6 !important; border-color: #1267D6 !important; color: #ffffff !important; }"
-    ".bg-primary:not(.bg-opacity-10):not(.bg-opacity-25), .badge.bg-primary:not(.bg-opacity-10):not(.bg-opacity-25) { background-color: #1267D6 !important; color: #ffffff !important; }"
-    ".bg-primary.bg-opacity-10, .bg-primary-subtle { background-color: rgba(18, 103, 214, 0.12) !important; color: #1267D6 !important; }"
-    ".text-primary:not(.btn):not(.bg-primary) { color: #1267D6 !important; }"
-    ".table-responsive, .card .list-group { max-height: 360px !important; overflow-y: auto !important; }"
-    ".table-responsive thead th { position: sticky; top: 0; background: #f8fafc; z-index: 2; }"
-    ".card:has(.dropdown-menu.show) { position: relative !important; z-index: 1050 !important; overflow: visible !important; }"
-    ".card .dropdown-menu.show { z-index: 1060 !important; }"
-    "</style></head>"
+    "#header, #header-inner, #branding, #user-tools, #nav-sidebar, #nav-sidebar-inner, "
+    "#nav-sidebar-apps, #toggle-nav-sidebar, .breadcrumbs, nav.breadcrumbs { display: none !important; }"
+    "div:has(> .container > #header-inner), div:has(> #header-inner) { display: none !important; }"
+    "#content, #content-main, .main { width: 100% !important; max-width: 100% !important; "
+    "margin-left: 0 !important; padding-top: 0 !important; }"
+    "</style>"
 )
 
 
@@ -151,14 +199,175 @@ _EMBED_EXPORT_SCRIPT = (
 )
 
 
-def _rewrite_html(html: bytes) -> bytes:
+# ── Prototype A1 : mode fragment (intégration native INJS LMD) ────────────
+# L'hôte React (<FenetreSyget>) demande le mode fragment via l'en-tête
+# X-INJS-LMD-FRAGMENT: 1. Le proxy transforme la page SYGET (rendue en mode
+# fenêtre embarquée : sidebar + topbar déjà retirées par epdtinjs) en un
+# fragment injectable dans le DOM :
+#   - extraction du contenu (<main>), des modales et des scripts de page ;
+#   - CSS (global + extra_css) rescopé sous .syget-fragment ;
+#   - librairies vendor avec src retirées (Bootstrap, jQuery, flatpickr) :
+#     l'hôte React les charge une fois et fournit le runtime d'interception.
+# Additif et réversible : sans l'en-tête, la page complète est servie telle
+# quelle. Les 324 routes admin Django/Unfold sont EXCLUES du prototype
+# (traitement spécifique documenté), conformément au cahier des charges §3.
+FRAGMENT_HEADER = "HTTP_X_INJS_LMD_FRAGMENT"
+
+_STYLE_RE = re.compile(r"<style[^>]*>(.*?)</style>", re.DOTALL | re.IGNORECASE)
+_SCRIPT_RE = re.compile(r"<script([^>]*)>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+_MAIN_RE = re.compile(r"<main\b[^>]*>(.*)</main>", re.DOTALL | re.IGNORECASE)
+_CSS_AT_RE = re.compile(r"@(media|supports|document|layer|scope|container)\b", re.IGNORECASE)
+
+
+def _scoper_selecteurs_css(css: str) -> str:
+    """Préfixe les sélecteurs CSS par `.syget-fragment` (règle par règle).
+
+    Transformation volontairement conservative : règles @at préservées avec
+    rescopage de leur contenu, sélecteurs html/body/:root repliés sur le
+    conteneur. Le prototype préfère un style imparfaitement scopé à du CSS
+    cassé ; les cas limites sont documentés au rapport A1.
+    """
+    sorties = []
+    i, n = 0, len(css)
+
+    def _fin_bloc(chaine, debut):
+        """Index de l'accolade fermante appariée (profondeur 0), ou -1."""
+        profondeur = 0
+        for j in range(debut, len(chaine)):
+            if chaine[j] == "{":
+                profondeur += 1
+            elif chaine[j] == "}":
+                profondeur -= 1
+                if profondeur == 0:
+                    return j
+        return -1
+
+    while i < n:
+        ouvre = css.find("{", i)
+        if ouvre == -1:
+            sorties.append(css[i:])
+            break
+        selecteurs = css[i:ouvre]
+        ferme = _fin_bloc(css, ouvre)
+        if ferme == -1:
+            sorties.append(css[i:])
+            break
+        corps = css[ouvre + 1:ferme]
+        if selecteurs.strip().startswith("@"):
+            if _CSS_AT_RE.search(selecteurs):
+                sorties.append(selecteurs + "{" + _scoper_selecteurs_css(corps) + "}")
+            else:
+                sorties.append(selecteurs + "{" + corps + "}")
+        elif re.search(r"\b(from|to)\s*\{|\d+%", corps):
+            # Contenu de @keyframes : étapes d'animation, à ne pas rescoper.
+            sorties.append(selecteurs + "{" + corps + "}")
+        else:
+            parties = [x.strip() for x in selecteurs.split(",") if x.strip()]
+            scopees = []
+            for partie in parties:
+                if re.match(r"^(html|body|:root)(\b|\.|#|\[|:|\s|$)", partie, re.IGNORECASE):
+                    scopees.append(".syget-fragment")
+                else:
+                    scopees.append(".syget-fragment " + partie)
+            sorties.append(", ".join(scopees) + " {" + corps + "}")
+        i = ferme + 1
+    return "".join(sorties)
+
+
+def _construire_fragment(html: str) -> str:
+    """Extrait de la page SYGET un fragment injectable dans le DOM React."""
+    # 1) Styles : globaux (<head>) + extra_css (corps), rescopés.
+    entete = ""
+    m_head = re.search(r"<head\b[^>]*>(.*)</head>", html, re.DOTALL | re.IGNORECASE)
+    if m_head:
+        entete = m_head.group(1)
+    css = "\n".join(m.group(1) for m in _STYLE_RE.finditer(entete))
+    corps_html = html[m_head.end():] if m_head else html
+    css_corps = "\n".join(m.group(1) for m in _STYLE_RE.finditer(corps_html))
+
+    # 2) Contenu : dernier <main>…</main> (la page n'en porte qu'un).
+    contenu = ""
+    mains = list(_MAIN_RE.finditer(corps_html))
+    if mains:
+        contenu = mains[-1].group(1)
+
+    # 3) Modales : page_modals + modale de confirmation globale. Bootstrap 5
+    #    les accepte hors <body> direct ; l'hôte React les ré-ancre si besoin.
+    modales = []
+    for m in re.finditer(
+        r'<div class="modal[^"]*"[^>]*id="(page[^"]*|[^"]*Modal[^"]*)"', corps_html
+    ):
+        debut = m.start()
+        profondeur, i = 0, debut
+        while i < len(corps_html):
+            ouvre = corps_html.find("<div", i)
+            ferme = corps_html.find("</div>", i)
+            if ferme == -1:
+                break
+            if ouvre != -1 and ouvre < ferme:
+                profondeur += 1
+                i = ouvre + 4
+            else:
+                profondeur -= 1
+                i = ferme + 6
+                if profondeur == 0:
+                    modales.append(corps_html[debut:i])
+                    break
+
+    # 4) Scripts : inline conservés (init flatpickr, modale de confirmation,
+    #    extra_js) ; vendor avec src retirés (chargés une fois par l'hôte).
+    scripts_inline = []
+    for m in _SCRIPT_RE.finditer(corps_html):
+        attrs, body = m.group(1), m.group(2)
+        if "src=" not in attrs and body.strip():
+            scripts_inline.append(body)
+
+    morceaux = []
+    tout_css = (css + "\n" + css_corps).strip()
+    if tout_css:
+        morceaux.append("<style data-syget-fragment>\n" + _scoper_selecteurs_css(tout_css) + "\n</style>")
+    morceaux.append('<div class="syget-fragment">\n' + contenu + "\n</div>")
+    morceaux.extend(modales)
+    for script in scripts_inline:
+        morceaux.append("<script data-syget-inline>\n" + script + "\n</script>")
+    # Export PDF/Excel : le gestionnaire blob du proxy est conservé en mode
+    # fragment (l'hôte React ré-exécute les scripts inline à l'injection).
+    morceaux.append(_EMBED_EXPORT_SCRIPT)
+    return "\n".join(morceaux)
+
+
+_MESSAGES_ERREUR_FRAGMENT = {
+    403: "Accès refusé : votre profil INJS LMD ne dispose pas des permissions SYGET requises pour cette page (contrôle côté serveur epdtinjs).",
+    404: "Page SYGET introuvable.",
+    405: "Méthode non autorisée sur cette ressource SYGET.",
+}
+
+
+def _fragment_erreur(status: int) -> str:
+    """Fragment d'erreur lisible (le fragment d'une page d'erreur Django
+    serait vide : pas de <main>) — les permissions restent côté serveur."""
+    message = _MESSAGES_ERREUR_FRAGMENT.get(
+        status, f"Erreur SYGET (HTTP {status})."
+    )
+    return (
+        '<div class="syget-fragment">'
+        f'<div class="alert alert-danger" role="alert">HTTP {status} — {message}</div>'
+        "</div>"
+    )
+
+
+def _rewrite_html(html: bytes, mode_fragment: bool = False, status: int = 200) -> bytes:
     try:
         text = html.decode("utf-8")
     except UnicodeDecodeError:
         return html
     text = _HTML_URL_RE.sub(rf'\1=\2{PROXY_PREFIX}/\3\2', text)
+    if mode_fragment:
+        if status >= 400:
+            return _fragment_erreur(status).encode("utf-8")
+        return _construire_fragment(text).encode("utf-8")
     if "</head>" in text:
-        text = text.replace("</head>", _EMBED_HIDE_NAV_CSS, 1)
+        text = text.replace("</head>", _EMBED_HIDE_NAV_CSS + "</head>", 1)
     if "</body>" in text:
         text = text.replace("</body>", _EMBED_EXPORT_SCRIPT + "</body>", 1)
     return text.encode("utf-8")
@@ -182,7 +391,7 @@ def syget_proxy(request, subpath: str = ""):
         except Exception:
             pass
 
-    qs = re.sub(r"(^|&)render_page=[^&]*", "", qs_raw).strip("&")
+    qs = _strip_sso_params(qs_raw)
     target = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
     if qs:
         target = f"{target}?{qs}"
@@ -195,6 +404,21 @@ def syget_proxy(request, subpath: str = ""):
     headers["Host"] = "127.0.0.1:8001"
     headers["Origin"] = SYGET_UPSTREAM
     headers["Referer"] = f"{SYGET_UPSTREAM}/{subpath.lstrip('/')}"
+    # SSO : l'utilisateur INJS LMD connecté est transmis à SYGET pour
+    # éviter toute fenêtre de connexion dans le hub (menus directs).
+    headers[SSO_HEADER] = _sso_username(request)
+    # Prototype A1 : mode fragment demandé par l'hôte React <FenetreSyget>.
+    mode_fragment = (request.META.get(FRAGMENT_HEADER) or "").strip() == "1"
+    if mode_fragment:
+        headers["X-INJS-LMD-FRAGMENT"] = "1"
+
+    # CSRF : relayer l'en-tête du navigateur (X-CSRFToken) — sinon le déduire du
+    # cookie csrftoken — pour que les écritures passent dans l'iframe. Sans cela,
+    # SYGET restait en lecture seule côté INJS LMD (403 « Jeton ou origine CSRF
+    # invalide ») sur les requêtes JSON/AJAX.
+    csrf_entete = _csrf_relaye(request, headers.get("Cookie", ""))
+    if csrf_entete:
+        headers["X-CSRFToken"] = csrf_entete
 
     body = request.body if request.method in ("POST", "PUT", "PATCH", "DELETE") else None
     # Si le navigateur bloque le cookie csrftoken dans l'iframe, synchroniser depuis csrfmiddlewaretoken
@@ -236,6 +460,32 @@ def syget_proxy(request, subpath: str = ""):
             status=502,
         )
 
+    # Mode fragment : suivre les redirections (302 après POST de formulaire…)
+    # côté proxy pour que l'hôte React reçoive directement le fragment final ;
+    # l'URL effective est exposée via X-SYGET-Fragment-URL pour la
+    # synchronisation de l'historique navigateur côté React.
+    suivi_fragment = None
+    if mode_fragment and status in (301, 302, 303, 307, 308):
+        for _ in range(6):
+            location = resp_headers.get("Location") if resp_headers else None
+            if not location:
+                break
+            if location.startswith("/"):
+                location = SYGET_UPSTREAM + location
+            elif not location.startswith(SYGET_UPSTREAM):
+                break
+            req_suivi = urllib.request.Request(location, headers=headers, method="GET")
+            try:
+                resp = opener.open(req_suivi, timeout=180)
+                status, raw, resp_headers = resp.status, resp.read(), resp.headers
+            except urllib.error.HTTPError as err:
+                status, raw, resp_headers = err.code, err.read(), err.headers
+            except Exception:
+                break
+            suivi_fragment = location[len(SYGET_UPSTREAM):]
+            if status not in (301, 302, 303, 307, 308):
+                break
+
     content_type = resp_headers.get("Content-Type", "text/html; charset=utf-8")
     if "application/pdf" in content_type and status == 200 and raw:
         _PDF_CACHE[cache_key] = (resp_headers.get("Content-Disposition", ""), raw)
@@ -251,7 +501,7 @@ def syget_proxy(request, subpath: str = ""):
             resp_png["X-Frame-Options"] = "SAMEORIGIN"
             return resp_png
     if "text/html" in content_type:
-        raw = _rewrite_html(raw)
+        raw = _rewrite_html(raw, mode_fragment=mode_fragment, status=status)
 
     django_resp = HttpResponse(raw, status=status, content_type=content_type)
     for key, val in resp_headers.items():
@@ -285,4 +535,8 @@ def syget_proxy(request, subpath: str = ""):
                     samesite="None" if is_https else "Lax",
                 )
     django_resp["X-Frame-Options"] = "SAMEORIGIN"
+    if mode_fragment and suivi_fragment:
+        django_resp["X-SYGET-Fragment-URL"] = suivi_fragment
+        if django_resp.has_header("Location"):
+            del django_resp["Location"]
     return django_resp

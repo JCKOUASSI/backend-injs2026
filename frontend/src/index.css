@@ -1015,3 +1015,7 @@ a.top-bar-user:hover .user-avatar { filter: brightness(1.05); }
   color: #1267D6;
 }
 
+
+/* Fenêtres SYGET (fragments) : la modale de confirmation epdtinjs ne doit
+   jamais fuir dans la page tant que Bootstrap ne l’a pas ouverte (.show). */
+.syget-fragment-host .modal:not(.show) { display: none !important; }

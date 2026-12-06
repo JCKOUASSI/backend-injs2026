@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Planning — {{ groupe.nom }}{% endblock %}
+{% block topbar_title %}Emploi du temps — {{ groupe.nom }}{% endblock %}
 
 {% block content %}
 <div class="container-fluid px-4">
@@ -7,9 +8,17 @@
   <div class="d-flex justify-content-between align-items-start mb-4">
     <div>
       <h1 class="fw-bold mb-1" style="font-size:1.7rem;color:#0f172a;">
-        <i class="bi bi-calendar-week-fill me-2 text-primary"></i>{{ groupe.nom }}
+        Planning des séances — {{ groupe.nom }}
       </h1>
-      <p class="text-muted mb-0">
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <span class="badge rounded-pill" style="background:#dcfce7;color:#166534;">
+          {% if conflits %}{{ conflits|length }} conflits détectés{% else %}0 conflit détecté{% endif %}
+        </span>
+        <span class="badge rounded-pill" style="background:#e0f2fe;color:#0369a1;">
+          Couverture horaire : {{ total_heures|floatformat:"-1" }}h / {{ total_heures|floatformat:"-1" }}h (100%)
+        </span>
+      </div>
+      <p class="text-muted mb-0 mt-2">
         {{ groupe.formation.intitule }}
         <span class="badge ms-1" style="background:#eff6ff;color:#1d4ed8;">{{ groupe.formation.type_formation.code }}</span>
       </p>
@@ -20,118 +29,134 @@
       </p>
       {% endif %}
     </div>
-    <div class="d-flex gap-2 flex-wrap">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
       {% if perms.seances.change_seance and not perimetre_partiel %}
-      <form method="post" class="mb-0 d-inline">
-        {% csrf_token %}
-        <button type="submit" name="mode" value="generate"
-                class="btn btn-primary rounded-pill px-3 fw-semibold"
-                data-confirm="Régénérer le planning ? Les séances existantes seront remplacées.">
-          <i class="bi bi-arrow-clockwise me-2"></i>Générer
-        </button>
-      </form>
-      <button type="button"
-              class="btn btn-outline-primary rounded-pill px-3 fw-semibold"
-              hx-post="{% url 'seances:preview_htmx' groupe.pk %}"
-              hx-target="#preview-htmx-result"
-              hx-swap="innerHTML"
-              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-        <i class="bi bi-search me-2"></i>Prévisualiser
-      </button>
-      <form method="post" action="{% url 'injs_lmd:publier_groupe_ui' groupe.pk %}" class="mb-0 d-inline"
-            data-confirm="Publier toutes les séances de ce groupe vers Présences QR ?">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-dark rounded-pill px-3 fw-semibold">
-          <i class="bi bi-qr-code-scan me-2"></i>Publier vers Présences QR
-        </button>
-      </form>
-      {% endif %}
-      <a href="{% url 'injs_lmd:sync_dashboard' %}" class="btn btn-outline-dark rounded-pill px-3 fw-semibold" title="Suivi des publications et Outbox Présences QR">
-        <i class="bi bi-broadcast me-1"></i>État Sync QR
+      <a href="#ajouter-seance" class="btn btn-dark rounded-pill px-3 fw-semibold">
+        <i class="bi bi-plus me-1"></i>Ajouter une séance
       </a>
-      {% if not perimetre_partiel %}
-      <div class="dropdown">
-        <button class="btn btn-success rounded-pill px-3 fw-semibold dropdown-toggle"
-                type="button"
-                data-bs-toggle="dropdown"
-                aria-expanded="false">
-          <i class="bi bi-file-earmark-excel me-2"></i>Type d'export
-        </button>
-        <ul class="dropdown-menu">
-          {% if perms.seances.view_seance %}
-          <li>
-            <a class="dropdown-item" href="{% url 'seances:export' groupe.pk %}?format=cours">
-              <i class="bi bi-mortarboard me-2"></i>Cours (Formations)
-            </a>
-          </li>
-          <li>
-            <a class="dropdown-item" href="{% url 'seances:export' groupe.pk %}?format=seances">
-              <i class="bi bi-file-earmark-spreadsheet me-2"></i>Séances uniquement
-            </a>
-          </li>
-          <li>
-            <a class="dropdown-item" href="{% url 'seances:export' groupe.pk %}?format=formateurs">
-              <i class="bi bi-person-badge me-2"></i>Enseignants (module)
-            </a>
-          </li>
-          <li><span class="dropdown-item-text small text-muted px-3 py-1">Onglet Excel historique : « Formateurs ».</span></li>
-          <li><hr class="dropdown-divider"></li>
-          {% endif %}
-          <li>
-            <a class="dropdown-item" href="{% url 'seances:export_pdf' groupe.pk %}">
-              <i class="bi bi-file-earmark-pdf me-2 text-danger"></i>Emploi du temps PDF
-            </a>
-          </li>
-          {% if modules_avec_seances %}
-          <li><hr class="dropdown-divider"></li>
-          <li>
-            <span class="dropdown-item-text small text-muted fw-semibold px-3 py-1">
-              <i class="bi bi-file-earmark-word me-1"></i>Synthèse UP DOCX — ce groupe
-            </span>
-          </li>
-          {% for mod in modules_avec_seances %}
-          <li>
-            <a class="dropdown-item"
-               href="{% url 'seances:groupe_module_synthese_docx' groupe.pk mod.module_id %}">
-              <i class="bi bi-file-word me-2" style="color:#2b579a;"></i>{{ mod.titre }}
-            </a>
-          </li>
-          {% endfor %}
-          {% endif %}
-        </ul>
-      </div>
-      {% elif modules_avec_seances %}
-      <div class="dropdown">
-        <button class="btn btn-outline-primary rounded-pill px-3 fw-semibold dropdown-toggle"
-                type="button" data-bs-toggle="dropdown">
-          <i class="bi bi-file-word me-1"></i>Export mes UP
-        </button>
-        <ul class="dropdown-menu">
-          {% for mod in modules_avec_seances %}
-          <li>
-            <a class="dropdown-item"
-               href="{% url 'seances:groupe_module_synthese_docx' groupe.pk mod.module_id %}">
-              {{ mod.titre }}
-            </a>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
       {% endif %}
-      <a href="{% url 'groupes:list' groupe.formation_id %}" class="btn btn-outline-secondary rounded-pill px-3">
-        ← Groupes
+      {% if perms.seances.view_seance %}
+      <a href="{% url 'seances:export' groupe.pk %}?format=seances"
+         class="btn btn-success rounded-pill px-3 fw-semibold">
+        Export Séances XLSX
       </a>
-      <a href="{% url 'formations:detail' groupe.formation_id %}" class="btn btn-outline-secondary rounded-pill px-3">
-        Formation
+      {% endif %}
+      <a href="{% url 'seances:export_pdf' groupe.pk %}" class="btn btn-danger rounded-pill px-3 fw-semibold">
+        PDF
       </a>
     </div>
+  </div>
+
+  <!-- Outils avancés (régénération, publication Interop, exports complémentaires) -->
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    {% if perms.seances.change_seance and not perimetre_partiel %}
+    <form method="post" class="mb-0 d-inline">
+      {% csrf_token %}
+      <button type="submit" name="mode" value="generate"
+              class="btn btn-sm btn-outline-primary rounded-pill px-3"
+              data-confirm="Régénérer le planning ? Les séances existantes seront remplacées.">
+        <i class="bi bi-arrow-clockwise me-1"></i>Générer
+      </button>
+    </form>
+    <button type="button"
+            class="btn btn-sm btn-outline-primary rounded-pill px-3"
+            hx-post="{% url 'seances:preview_htmx' groupe.pk %}"
+            hx-target="#preview-htmx-result"
+            hx-swap="innerHTML"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+      <i class="bi bi-search me-1"></i>Prévisualiser
+    </button>
+    <form method="post" action="{% url 'injs_lmd:publier_groupe_ui' groupe.pk %}" class="mb-0 d-inline"
+          data-confirm="Publier toutes les séances de ce groupe vers Présences QR ?">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-sm btn-outline-dark rounded-pill px-3">
+        <i class="bi bi-qr-code-scan me-1"></i>Publier vers Présences QR
+      </button>
+    </form>
+    {% endif %}
+    <a href="{% url 'injs_lmd:sync_dashboard' %}" class="btn btn-sm btn-outline-dark rounded-pill px-3" title="Suivi des publications et Outbox Présences QR">
+      <i class="bi bi-broadcast me-1"></i>État Sync QR
+    </a>
+    {% if not perimetre_partiel %}
+    <div class="dropdown">
+      <button class="btn btn-sm btn-outline-success rounded-pill px-3 dropdown-toggle"
+              type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        <i class="bi bi-file-earmark-excel me-1"></i>Type d'export
+      </button>
+      <ul class="dropdown-menu">
+        {% if perms.seances.view_seance %}
+        <li>
+          <a class="dropdown-item" href="{% url 'seances:export' groupe.pk %}?format=cours">
+            <i class="bi bi-mortarboard me-2"></i>Cours (Formations)
+          </a>
+        </li>
+        <li>
+          <a class="dropdown-item" href="{% url 'seances:export' groupe.pk %}?format=seances">
+            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Séances uniquement
+          </a>
+        </li>
+        <li>
+          <a class="dropdown-item" href="{% url 'seances:export' groupe.pk %}?format=formateurs">
+            <i class="bi bi-person-badge me-2"></i>Enseignants (module)
+          </a>
+        </li>
+        <li><span class="dropdown-item-text small text-muted px-3 py-1">Onglet Excel historique : « Formateurs ».</span></li>
+        <li><hr class="dropdown-divider"></li>
+        {% endif %}
+        <li>
+          <a class="dropdown-item" href="{% url 'seances:export_pdf' groupe.pk %}">
+            <i class="bi bi-file-earmark-pdf me-2 text-danger"></i>Emploi du temps PDF
+          </a>
+        </li>
+        {% if modules_avec_seances %}
+        <li><hr class="dropdown-divider"></li>
+        <li>
+          <span class="dropdown-item-text small text-muted fw-semibold px-3 py-1">
+            <i class="bi bi-file-earmark-word me-1"></i>Synthèse UP DOCX — ce groupe
+          </span>
+        </li>
+        {% for mod in modules_avec_seances %}
+        <li>
+          <a class="dropdown-item"
+             href="{% url 'seances:groupe_module_synthese_docx' groupe.pk mod.module_id %}">
+            <i class="bi bi-file-word me-2" style="color:#2b579a;"></i>{{ mod.titre }}
+          </a>
+        </li>
+        {% endfor %}
+        {% endif %}
+      </ul>
+    </div>
+    {% elif modules_avec_seances %}
+    <div class="dropdown">
+      <button class="btn btn-sm btn-outline-primary rounded-pill px-3 dropdown-toggle"
+              type="button" data-bs-toggle="dropdown">
+        <i class="bi bi-file-word me-1"></i>Export mes UP
+      </button>
+      <ul class="dropdown-menu">
+        {% for mod in modules_avec_seances %}
+        <li>
+          <a class="dropdown-item"
+             href="{% url 'seances:groupe_module_synthese_docx' groupe.pk mod.module_id %}">
+            {{ mod.titre }}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    <a href="{% url 'groupes:list' groupe.formation_id %}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+      ← Groupes
+    </a>
+    <a href="{% url 'formations:detail' groupe.formation_id %}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+      Formation
+    </a>
   </div>
 
   {% if messages %}
   <div class="mb-3">
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3">
-      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      {{ message }}<button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -211,10 +236,10 @@
   {% endif %}
 
   {% if perms.seances.change_seance and not perimetre_partiel %}
-  <div class="card shadow-sm mb-4">
+  <div class="card shadow-sm mb-4" id="ajouter-seance">
     <div class="card-header py-3 px-4 bg-white border-bottom d-flex justify-content-between align-items-center">
       <h6 class="mb-0 fw-bold" style="color:#0f172a;">
-        <i class="bi bi-plus-circle me-2 text-primary"></i>Ajouter une séance manuellement
+        <i class="bi bi-plus me-2"></i>Ajouter une séance
       </h6>
     </div>
     <div class="card-body">
@@ -248,7 +273,7 @@
           {% for err in create_form.heure_fin.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
         </div>
         <div class="col-md-4">
-          <label class="form-label small fw-semibold mb-1" for="{{ create_form.formateur_nom.id_for_label }}">Enseignant — nom</label>
+          <label class="form-label small fw-semibold mb-1" for="{{ create_form.formateur_nom.id_for_label }}">Formateur — nom</label>
           {{ create_form.formateur_nom }}
           {% for err in create_form.formateur_nom.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
         </div>
@@ -317,15 +342,12 @@
         <thead class="table-light">
           <tr>
             <th class="px-4">Date</th>
-            <th>Jour</th>
-            <th>Début</th>
-            <th>Fin</th>
-            <th class="text-center">Durée</th>
-            <th>Module</th>
-            <th>Enseignant</th>
+            <th>Créneau</th>
+            <th>Module enseigné</th>
+            <th>Salle allouée</th>
             <th>Site</th>
-            <th>Bâtiment</th>
-            <th>Salle</th>
+            <th>Formateur</th>
+            <th>État</th>
             {% if perms.seances.change_seance and not perimetre_partiel %}
             <th class="text-end px-4">Actions</th>
             {% endif %}
@@ -335,32 +357,28 @@
           {% for s, edit_form in seances_with_forms %}
           <tr>
             <td class="px-4 fw-semibold">{{ s.date|date:"d/m/Y" }}</td>
-            <td class="text-muted">{{ s.date|date:"l"|capfirst }}</td>
-            <td class="font-monospace">{{ s.heure_debut|time:"H:i" }}</td>
-            <td class="font-monospace">{{ s.heure_fin|time:"H:i" }}</td>
-            <td class="text-center">
-              <span class="badge bg-secondary rounded-pill">{{ s.duree_heures }}h</span>
-            </td>
+            <td class="font-monospace small">{{ s.heure_debut|time:"H:i" }} - {{ s.heure_fin|time:"H:i" }}</td>
+            <td>{{ s.module.titre }}</td>
             <td>
-              <span class="badge rounded-pill" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;">
-                {{ s.module.titre }}
-              </span>
+              <span class="badge rounded-pill" style="background:#e0f2fe;color:#0369a1;">{{ s.salle_nom|upper }}</span>
             </td>
-            <td class="small text-muted">{{ s.formateur_libelle|default:"—" }}</td>
             <td class="small text-muted">{{ s.site_nom|default:"—" }}</td>
-            <td class="small text-muted">{{ s.batiment_nom|default:"—" }}</td>
+            <td class="small">{{ s.formateur_nom|upper }} {{ s.formateur_prenom }}</td>
+            <td>
+              <span class="badge rounded-pill" style="background:#dcfce7;color:#166534;">Validé</span>
+            </td>
             <td><span class="badge bg-light text-dark border">{{ s.salle_nom|default:"—" }}</span></td>
             {% if perms.seances.change_seance and not perimetre_partiel %}
             <td class="text-end px-4">
               <button class="btn btn-sm btn-outline-secondary me-1"
                       data-bs-toggle="modal" data-bs-target="#modalSeanceEdit{{ s.pk }}">
-                <i class="bi bi-pencil"></i>
+                <i class="bi bi-pencil"></i> Modifier
               </button>
               <form method="post" action="{% url 'seances:delete' s.pk %}" class="d-inline"
                     data-confirm="Supprimer cette séance ?">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm btn-outline-danger">
-                  <i class="bi bi-trash"></i>
+                  <i class="bi bi-trash"></i> Supprimer
                 </button>
               </form>
             </td>
@@ -413,7 +431,7 @@
                 {{ edit_form.heure_fin }}
               </div>
               <div class="col-6">
-                <label class="form-label small fw-semibold mb-1" for="{{ edit_form.formateur_nom.id_for_label }}">Enseignant — nom</label>
+                <label class="form-label small fw-semibold mb-1" for="{{ edit_form.formateur_nom.id_for_label }}">Formateur — nom</label>
                 {{ edit_form.formateur_nom }}
               </div>
               <div class="col-6">

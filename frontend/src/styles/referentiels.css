@@ -863,3 +863,51 @@
 .ref-export:focus-visible { outline: 3px solid #1d4fbf; outline-offset: 2px; }
 .ref-export:disabled { opacity: .55; cursor: wait; }
 @media (prefers-reduced-motion: reduce) { .ref-export { transition: none; } }
+
+/* Liaison déclarative vers le Paramétrage du hub SYGET (registre backend). */
+.ref-carte-liaison {
+  display: flex; align-items: center; gap: .4rem;
+  margin: .35rem 0 0;
+  font-size: .78rem;
+}
+.ref-carte-liaison > .bi { color: #0284c7; }
+.ref-carte-liaison a {
+  color: #0284c7; text-decoration: none;
+  border-bottom: 1px dotted rgba(2, 132, 199, .5);
+}
+.ref-carte-liaison a:hover { border-bottom-style: solid; }
+
+/* Alimentation du Paramétrage SYGET depuis le Tableau de bord (8 liaisons). */
+.ref-panel-liaison { border-left: 3px solid #0ea5e9; }
+.ref-liaison-intro {
+  margin: 0 0 .75rem; color: #475569; font-size: .86rem; max-width: 78ch;
+}
+.ref-liaison-liste {
+  list-style: none; margin: 0 0 .9rem; padding: 0;
+  display: grid; gap: .35rem;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+.ref-liaison-liste li {
+  display: flex; align-items: center; gap: .45rem;
+  padding: .45rem .7rem; border-radius: 12px;
+  background: #f8fbff; border: 1px solid #e3edff;
+  font-size: .83rem;
+}
+.ref-liaison-liste a { color: #1d4ed8; font-weight: 600; text-decoration: none; }
+.ref-liaison-liste a:hover { text-decoration: underline; }
+.ref-liaison-liste > li > .bi { color: #94a3b8; font-size: .75rem; }
+.ref-liaison-liste span { color: #0f172a; }
+.ref-liaison-liste em {
+  margin-left: auto; font-style: normal; color: #64748b; font-size: .76rem; white-space: nowrap;
+}
+.ref-liaison-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.ref-liaison-retour {
+  margin: 0; display: flex; flex-wrap: wrap; gap: .35rem .6rem;
+  font-size: .8rem; color: #0f172a;
+}
+.ref-liaison-retour > .bi { color: #10b981; }
+.ref-liaison-retour span {
+  padding: .2rem .55rem; border-radius: 999px;
+  background: #f1f5f9; color: #334155;
+}
+.ref-liaison-retour--erreur, .ref-liaison-retour--erreur > .bi { color: #b91c1c; }

@@ -59,6 +59,11 @@ class ParametrageContext:
     formation_selectionnee: object | None
     parametres_formation: ParametreFormation | None
     stats: dict
+    # Liaisons Référentiels INJS LMD → Paramétrage (contrat
+    # docs/liaisons-referentiels-syget.md) : volumes publiés par le Tableau de
+    # bord et nombre de valeurs tracées comme venant de ce référentiel.
+    volumes_referentiel: list = None
+    provenance: dict = None
 
 
 @dataclass
@@ -96,7 +101,8 @@ class ParametrageService:
         Retourne toutes les données nécessaires à la page paramétrage en un seul appel.
         Utilisé par la vue GET.
         """
-        from apps.injs_lmd.models import NiveauRef
+        from apps.injs_lmd.models import ExternalEntityMapping, NiveauRef, VolumeHoraireModuleRef
+        from apps.injs_lmd.services.sync_parametrage import LIAISONS_PARAMETRAGE
         from shared.formations_scope import queryset_formations
 
         types = list(self._type_form_repo.list_all())
@@ -125,6 +131,25 @@ class ParametrageService:
                 formation_selectionnee = formations[0]
             parametres_formation = get_parametres_pour_formation(formation_selectionnee.pk)
 
+        # Volumes horaires publiés par le Tableau de bord Référentiels (liaison
+        # « Volume » ↔ « Volume horaire ») : référence affichée, jamais réécrite
+        # sur les associations déjà configurées.
+        volumes_referentiel = list(
+            VolumeHoraireModuleRef.objects.select_related("module_syget").order_by(
+                "formation_intitule", "intitule_module"
+            )[:400]
+        )
+        # Provenance par liaison : valeurs écrites par la synchronisation et
+        # tracées dans ExternalEntityMapping (source INJS_LMD).
+        # Clés sans tiret : le template accède à `ctx.provenance.types_formation`.
+        provenance = {
+            liaison["slug"].replace("-", "_"): ExternalEntityMapping.objects.filter(
+                source_system=ExternalEntityMapping.SourceSystem.INJS_LMD,
+                metadata__liaison=liaison["slug"],
+            ).count()
+            for liaison in LIAISONS_PARAMETRAGE
+        }
+
         stats = {
             "nb_types": len(types),
             "nb_modules": len(modules),
@@ -141,6 +166,8 @@ class ParametrageService:
             "nb_salles_total": len(salles),
             "nb_jours_feries": len(jours_feries),
             "nb_periodes_disponibilite_sites": len(periodes_disponibilite_sites),
+            "nb_volumes_referentiel": len(volumes_referentiel),
+            "nb_valeurs_referentiels": sum(provenance.values()),
         }
 
         return ParametrageContext(
@@ -159,6 +186,8 @@ class ParametrageService:
             formation_selectionnee=formation_selectionnee,
             parametres_formation=parametres_formation,
             stats=stats,
+            volumes_referentiel=volumes_referentiel,
+            provenance=provenance,
         )
 
 
