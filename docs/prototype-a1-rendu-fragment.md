@@ -142,3 +142,26 @@ les écrans Django/Unfold s'ouvrent en onglet dédié (réserve §3.3 traitée e
 Bootstrap global documenté) ; fragment d'erreur lisible pour les 403/404 (permissions
 vérifiées côté serveur). A4 validée en live (admin / rup_pedago). A5 : suite frontend
 2257 passed (2 préexistants), backend `syget` OK, epdtinjs inchangé.
+
+## 9. Statut A3 (intégration progressive des routes métier)
+
+Vérification systématique livrée : `scripts/verifier_fragments_syget_a3.py`
+(rejouable) + rapport généré `docs/rapport-a3-routes-integrees.md`.
+
+Sur l'inventaire réel des **465 routes** epdtinjs :
+- **41 routes métier GET vérifiées en mode fragment : 41 conformes, 0 anomalie**
+  (29 fragments injectables, 12 téléchargements de fichiers — exports
+  Excel/PDF/DOCX/ZIP servis en flux binaire — dont les familles accueil,
+  formations (9), séances (11), auditeurs (6), groupes (4), simulation (3),
+  paramétrage, référentiels, interop INJS-LMD, livrables) ;
+- **64 routes d'écriture** (POST/DELETE : suppressions, toggles,
+  auto-génération, imports POST, relance outbox…) non jouées en GET pour ne
+  pas altérer la démo — cycle d'écriture validé par familles représentatives
+  (A1 §2 : jours fériés POST → 302 → fragment → écriture en base ; formulaires
+  complexes de formation) et par les suites automatisées ;
+- **28 API JSON** (dont `injs-lmd/api/*` : registre Interop, outbox, étudiants
+  attendus) consommées directement par les panneaux natifs — hors fragment ;
+- **325 routes admin Django/Unfold** : traitement spécifique (tableau de bord
+  en fragment, écrans Unfold en onglet dédié) ;
+- **2 routes d'authentification** (`login/`, `logout/`) : jamais affichées
+  (SSO unique) ; **5 routes non instanciables** avec les PK de démo (listées).
