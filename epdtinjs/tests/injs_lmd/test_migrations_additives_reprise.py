@@ -22,12 +22,15 @@ OPERATIONS_ADDITIVES = {
     "RunPython",
 }
 
-# Exceptions documentées : prototype réservé aux tests (0007) et élargissement de colonne (0009).
+# Exceptions documentées : prototype réservé aux tests (0007), élargissement de colonne (0009),
+# et ajout de choix d'`entity_type` (0012). L'AlterField 0012 ne change ni le type ni la
+# longueur ni les contraintes SQL : il complète seulement le vocabulaire métier de provenance.
 EXCEPTIONS = {
     ("0007_proteger_receptions_prototype", "RemoveConstraint", "receptionoutboxprototype"),
     ("0007_proteger_receptions_prototype", "RenameField", "receptionoutboxprototype"),
     ("0007_proteger_receptions_prototype", "AlterField", "receptionoutboxprototype"),
     ("0009_etendre_nom_snapshot_registre", "AlterField", "seancepublicationregistry"),
+    ("0012_alter_externalentitymapping_entity_type_and_more", "AlterField", "externalentitymapping"),
 }
 
 

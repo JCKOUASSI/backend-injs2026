@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from syget.views import (
     ExternalEntityMappingViewSet,
+    SygetParametrageSyncView,
     SygetFormationViewSet,
     SygetGroupeViewSet,
     SygetModuleViewSet,
@@ -23,4 +24,9 @@ router.register("mappings", ExternalEntityMappingViewSet, basename="syget-mappin
 
 urlpatterns = [
     path("sync-referentiels/", SygetSyncReferentielsView.as_view(), name="syget-sync-referentiels"),
+    path(
+        "parametrage/sync/",
+        SygetParametrageSyncView.as_view(),
+        name="syget-parametrage-sync",
+    ),
 ] + router.urls

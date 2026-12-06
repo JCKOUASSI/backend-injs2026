@@ -6,6 +6,11 @@ from apps.injs_lmd import api_views
 
 urlpatterns = [
     path("referentiel-injs/", api_views.InteropReferentielSummaryAPIView.as_view(), name="interop_referentiel_summary"),
+    path(
+        "parametrage/referentiels/",
+        api_views.InteropParametrageReferentielsAPIView.as_view(),
+        name="interop_parametrage_referentiels",
+    ),
     path("seances/", api_views.InteropSeancesListAPIView.as_view(), name="interop_seances_list"),
     path("seances/<uuid:seance_uuid>/", api_views.InteropSeanceDetailAPIView.as_view(), name="interop_seance_detail"),
     path(

@@ -374,6 +374,55 @@ class TypeLieuINJSChoices(models.TextChoices):
 # =============================================================================
 
 
+class VolumeHoraireModuleRef(models.Model):
+    """Volume horaire d'un module tel que publié par le Tableau de bord Référentiels INJS LMD.
+
+    Miroir local non destructif de `referentiels.RefVolumeHoraireFormation`
+    (liaison « Volume » ↔ « Volume horaire », contrat
+    `docs/liaisons-referentiels-syget.md`). Alimenté exclusivement par la
+    synchronisation inter-applicative ; sert de référence affichée dans le
+    Paramétrage et d'aide au renseignement du volume par défaut.
+    """
+
+    module_syget = models.ForeignKey(
+        "referentiels.Module",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="volumes_referentiel_injs",
+        help_text="Module opérationnel SYGET correspondant, si le titre est reconnu.",
+    )
+    intitule_module = models.CharField(max_length=200)
+    formation_intitule = models.CharField(max_length=220, blank=True, default="")
+    heures_cm = models.PositiveSmallIntegerField(default=0)
+    heures_td = models.PositiveSmallIntegerField(default=0)
+    heures_tp = models.PositiveSmallIntegerField(default=0)
+    heures_stage = models.PositiveSmallIntegerField(default=0)
+    heures_total = models.PositiveSmallIntegerField(default=0)
+    source_document = models.CharField(max_length=255, blank=True, default="")
+    actif = models.BooleanField(default=True)
+    injs_external_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
+
+    class Meta:
+        verbose_name = "Volume horaire référentiel INJS"
+        verbose_name_plural = "Volumes horaires référentiel INJS"
+        ordering = ["formation_intitule", "intitule_module"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["formation_intitule", "intitule_module"],
+                name="uniq_injs_volume_formation_module",
+            ),
+        ]
+
+    @property
+    def heures_detail(self) -> int:
+        return int(self.heures_cm + self.heures_td + self.heures_tp + self.heures_stage)
+
+    def __str__(self) -> str:
+        prefixe = f"{self.formation_intitule} — " if self.formation_intitule else ""
+        return f"{prefixe}{self.intitule_module} : {self.heures_total}h"
+
+
 class ExternalEntityMapping(models.Model):
     """Correspondance déterministe et auditée entre SYGET, INJS-LMD et Présences QR."""
 
@@ -388,6 +437,8 @@ class ExternalEntityMapping(models.Model):
         UE = "UE", "Unité d'Enseignement"
         ECUE = "ECUE", "ECUE"
         FORMATION = "FORMATION", "Formation SYGET"
+        TYPE_FORMATION = "TYPE_FORMATION", "Type de formation"
+        VOLUME_HORAIRE = "VOLUME_HORAIRE", "Volume horaire référentiel"
         PERIODE = "PERIODE", "Période de formation"
         MODULE = "MODULE", "Module SYGET"
         GROUPE = "GROUPE", "Groupe / Sous-groupe"

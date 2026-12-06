@@ -12,6 +12,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from referentiels.permissions import ReferentielPermission
+from referentiels.registre import REGISTRE
 from syget.models import (
     ExternalEntityMapping,
     SeancePublicationRegistry,
@@ -45,6 +47,11 @@ from syget.services import (
     publier_seance,
 )
 from syget.sync_referentiels import synchroniser_referentiels_injs_vers_syget
+from syget.push_parametrage import (
+    SLUGS_LIES,
+    etat_liaisons_parametrage,
+    pousser_parametrage_vers_syget,
+)
 
 
 def _err(code: str, message: str, http_status: int) -> Response:
@@ -193,6 +200,60 @@ class SygetSyncReferentielsView(APIView):
     def post(self, request):
         summary = synchroniser_referentiels_injs_vers_syget()
         return Response({"status": "ok", "sync": summary})
+
+
+class SygetParametrageSyncView(APIView):
+    """Remplissage du Paramétrage SYGET depuis le Tableau de bord Référentiels.
+
+    ``POST /api/syget/parametrage/sync/`` collecte les huit liaisons déclarées
+    par le registre du Tableau de bord (``liaison_syget``) et les pousse vers
+    SYGET (``POST /api/interop/parametrage/referentiels/``), qui les upserte de
+    façon idempotente et non destructive. ``GET`` renvoie l'état des liaisons
+    (effectifs SYGET et part tracée « Référentiels »).
+
+    Contrat : ``docs/liaisons-referentiels-syget.md``.
+
+    Lecture pour les comptes authentifiés ; lancement de l'écriture réservé
+    aux rôles autorisés à gérer les référentiels (`ReferentielPermission`).
+    """
+
+    permission_classes = [ReferentielPermission]
+
+    def get(self, request):
+        etat = etat_liaisons_parametrage(utilisateur=request.user.username)
+        return Response(
+            {
+                "status": "ok" if etat.get("ok") else "erreur",
+                "liaisons_attendues": [
+                    {
+                        "slug": slug,
+                        "libelle": REGISTRE[slug].get("libelle", slug),
+                        **(REGISTRE[slug].get("liaison_syget") or {}),
+                    }
+                    for slug in SLUGS_LIES
+                ],
+                **etat,
+            }
+        )
+
+    def post(self, request):
+        donnees = request.data if isinstance(request.data, dict) else {}
+        slugs = donnees.get("slugs")
+        if slugs is not None and not isinstance(slugs, (list, tuple)):
+            return Response(
+                {"status": "erreur", "detail": "« slugs » doit être une liste de slugs du registre."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        resultat = pousser_parametrage_vers_syget(
+            slugs=list(slugs) if slugs else None,
+            utilisateur=request.user.username,
+        )
+        if not resultat.get("ok"):
+            return Response(
+                {"status": "erreur", **resultat},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response({"status": "ok", **resultat})
 
 
 # ── Endpoints Interop canoniques (/api/interop/*) ─────────────────────────────

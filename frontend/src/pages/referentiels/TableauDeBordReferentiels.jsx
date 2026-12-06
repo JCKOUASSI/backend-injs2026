@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../services/api'
+import { sygetApi } from '../../services/syget'
 import '../../styles/candidatures.css'
 import '../../styles/referentiels.css'
 
@@ -42,6 +43,9 @@ export default function TableauDeBordReferentiels() {
   const [erreur, setErreur] = useState('')
   const [recherche, setRecherche] = useState('')
   const [categorieActive, setCategorieActive] = useState('')
+  // Alimentation du Paramétrage SYGET depuis ce tableau de bord.
+  const [alimente, setAlimente] = useState(null)
+  const [alimentationEnCours, setAlimentationEnCours] = useState(false)
 
   const charger = useCallback(async () => {
     setChargement(true)
@@ -62,6 +66,30 @@ export default function TableauDeBordReferentiels() {
   useEffect(() => {
     charger()
   }, [charger])
+
+  const liaisonsSyget = useMemo(
+    () => Object.values(donnees?.categories || {})
+      .flatMap((categorie) => categorie.entrees || [])
+      .filter((entree) => entree.liaison_syget),
+    [donnees],
+  )
+
+  const alimenterParametrage = useCallback(async () => {
+    setAlimentationEnCours(true)
+    setAlimente(null)
+    try {
+      const res = await sygetApi.pousserParametrage()
+      setAlimente({ ok: true, ...(res.data || res) })
+    } catch (e) {
+      setAlimente({
+        ok: false,
+        detail: e.response?.data?.detail
+          || 'Le Paramétrage SYGET n’a pas pu être alimenté (SYGET injoignable ?).',
+      })
+    } finally {
+      setAlimentationEnCours(false)
+    }
+  }, [])
 
   const categories = useMemo(() => {
     const source = donnees?.categories || []
@@ -183,6 +211,81 @@ export default function TableauDeBordReferentiels() {
           </div>
         </div>
       </div>
+
+      {liaisonsSyget.length > 0 && (
+        <section className="cand-panel ref-panel-liaison" aria-labelledby="ref-liaison-titre">
+          <header className="cand-panel-head">
+            <h2 className="cand-panel-title" id="ref-liaison-titre">
+              <i className="bi bi-plug-fill" aria-hidden="true"></i>
+              Paramétrage du hub SYGET
+            </h2>
+            <span className="cand-count-pill">{liaisonsSyget.length} liaisons</span>
+          </header>
+          <div className="cand-panel-body">
+            <p className="ref-liaison-intro">
+              Toutes les données du module « Paramétrage » de SYGET proviennent de ce tableau de
+              bord. L’alimentation est idempotente et non destructive : aucune valeur SYGET n’est
+              supprimée ni désactivée.
+            </p>
+            <ul className="ref-liaison-liste">
+              {liaisonsSyget.map((entree) => (
+                <li key={entree.slug}>
+                  <Link to={`/syget/parametrage#${entree.liaison_syget.ancre}`}>
+                    {entree.libelle}
+                  </Link>
+                  <i className="bi bi-arrow-right" aria-hidden="true"></i>
+                  <span>Paramétrage › {entree.liaison_syget.section}</span>
+                  <em>{entree.total} valeur(s)</em>
+                </li>
+              ))}
+            </ul>
+            <div className="ref-liaison-actions">
+              <button
+                type="button"
+                className="cand-btn-principal"
+                onClick={alimenterParametrage}
+                disabled={alimentationEnCours}
+              >
+                {alimentationEnCours ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    Alimentation en cours…
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-arrow-repeat" aria-hidden="true"></i>
+                    Alimenter le Paramétrage SYGET
+                  </>
+                )}
+              </button>
+              {alimente && (
+                <p
+                  className={`ref-liaison-retour${alimente.ok ? '' : ' ref-liaison-retour--erreur'}`}
+                  role="status"
+                >
+                  {alimente.ok ? (
+                    <>
+                      <i className="bi bi-check-circle" aria-hidden="true"></i>
+                      {(alimente.sections || []).map((section) => (
+                        <span key={`${section.slug}-${section.section}`}>
+                          {section.section} : {section.recus} transmis · {section.cree} créé(s) ·{' '}
+                          {section.mis_a_jour} mis à jour · {section.inchanges} déjà conformes
+                          {section.ignores > 0 ? ` · ${section.ignores} écarté(s)` : ''}
+                        </span>
+                      ))}
+                    </>
+                  ) : (
+                    <>
+                      <i className="bi bi-exclamation-octagon" aria-hidden="true"></i>
+                      {alimente.detail}
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="cand-panel">
         <header className="cand-panel-head">

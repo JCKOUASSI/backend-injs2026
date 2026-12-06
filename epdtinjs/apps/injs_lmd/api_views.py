@@ -62,6 +62,11 @@ from apps.injs_lmd.services.reprise_outbox import (
     reprise_active,
     revendiquer,
 )
+from apps.injs_lmd.services.sync_parametrage import (
+    LIAISONS_PARAMETRAGE,
+    etat_parametrage_referentiels,
+    synchroniser_parametrage_depuis_referentiels,
+)
 from apps.injs_lmd.services.sync_presences import (
     BarriereQuarantaineOutbox,
     CallbackEnQuarantaine,
@@ -243,6 +248,46 @@ class InteropReferentielSummaryAPIView(View):
                 ),
             }
         )
+
+
+class InteropParametrageReferentielsAPIView(_InteropEcritureAPIView):
+    """Remplissage du Paramétrage SYGET depuis le Tableau de bord Référentiels INJS LMD.
+
+    ``POST /api/interop/parametrage/referentiels/`` reçoit les huit liaisons du
+    contrat (``docs/liaisons-referentiels-syget.md``) et les upserte de façon
+    idempotente et non destructive dans les référentiels affichés par le
+    Paramétrage. ``GET`` expose l'état courant de ces liaisons.
+    """
+
+    def get(self, request: HttpRequest) -> JsonResponse:
+        denied = _verifier_acces_interop(request, write=False)
+        if denied:
+            return denied
+        return JsonResponse(etat_parametrage_referentiels())
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        payload = _json_body(request)
+        if not payload:
+            return JsonResponse(
+                {
+                    "detail": "Corps JSON attendu : {liaisons: {<slug>: {items: [...]}}}.",
+                    "liaisons_attendues": [liaison["slug"] for liaison in LIAISONS_PARAMETRAGE],
+                },
+                status=400,
+            )
+        try:
+            resultat = synchroniser_parametrage_depuis_referentiels(payload)
+        except ValueError as exc:
+            return JsonResponse({"detail": str(exc)}, status=400)
+        if not resultat["sections"]:
+            return JsonResponse(
+                {
+                    "detail": "Aucune liaison exploitable dans le payload.",
+                    "liaisons_attendues": [liaison["slug"] for liaison in LIAISONS_PARAMETRAGE],
+                },
+                status=400,
+            )
+        return JsonResponse(resultat)
 
 
 class InteropSeancesListAPIView(View):

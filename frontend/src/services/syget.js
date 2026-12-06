@@ -8,6 +8,10 @@ import api from './api'
 export const sygetApi = {
   // Référentiels & synchronisation
   syncReferentiels: () => api.post('/syget/sync-referentiels/'),
+  // Remplissage du Paramétrage SYGET depuis le Tableau de bord Référentiels
+  // (huit liaisons du contrat docs/liaisons-referentiels-syget.md).
+  getParametrageLiaisons: () => api.get('/syget/parametrage/sync/'),
+  pousserParametrage: (slugs) => api.post('/syget/parametrage/sync/', slugs ? { slugs } : {}),
   getFormations: () => api.get('/syget/formations/'),
   getModules: () => api.get('/syget/modules/'),
   getSpecialites: () => api.get('/syget/specialites/'),

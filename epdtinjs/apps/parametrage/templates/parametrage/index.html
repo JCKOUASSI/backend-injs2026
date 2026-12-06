@@ -139,7 +139,7 @@
     <div class="card-header d-flex justify-content-between align-items-center py-3 px-4"
          style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);color:white;">
       <h5 class="mb-0"><i class="bi bi-tag-fill me-2"></i>Types de formation</h5>
-      {% include "_liaison_referentiels.html" with libelle="Types de formation" %}
+      {% include "_liaison_referentiels.html" with libelle="Types de formation" count=ctx.provenance.types_formation %}
       <button class="btn btn-sm btn-light fw-semibold" data-bs-toggle="modal" data-bs-target="#modalTypeCreate">
         <i class="bi bi-plus me-1"></i>Ajouter
       </button>
@@ -243,7 +243,7 @@
   <div id="modules" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;">
     <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#0a2540,#0284c7);color:white;">
       <h5 class="mb-0"><i class="bi bi-journal-bookmark-fill me-2"></i>Modules</h5>
-      {% include "_liaison_referentiels.html" with libelle="Modules" %}
+      {% include "_liaison_referentiels.html" with libelle="Modules" count=ctx.provenance.modules_officiels %}
     </div>
     <div class="card-body">
       <div class="table-responsive mb-4 modules-table-wrap">
@@ -389,7 +389,7 @@
               </fieldset>
               <fieldset class="border rounded px-2 py-1 mt-2 bg-white" id="semestres" style="scroll-margin-top: 5rem;" aria-describedby="semestres-association-help">
                 <legend class="small fw-semibold text-muted mb-1 float-none w-auto">Semestres</legend>
-                {% include "_liaison_referentiels.html" with libelle="Semestres" %}
+                {% include "_liaison_referentiels.html" with libelle="Semestres" count=ctx.provenance.semestres %}
                 <div class="d-flex flex-wrap gap-2">
                   {% for choice in module_type_form.semestres_cibles %}
                     <div class="form-check form-check-inline m-0">
@@ -408,8 +408,51 @@
               <div style="width:120px;scroll-margin-top: 5rem;" id="volumes">
                 <label for="{{ module_type_form.volume_horaire_defaut.id_for_label }}" class="form-label small fw-semibold mb-1">Volume (h)</label>
                 {{ module_type_form.volume_horaire_defaut }}
-                {% include "_liaison_referentiels.html" with libelle="Volume horaire" %}
+                {% include "_liaison_referentiels.html" with libelle="Volume horaire" count=ctx.provenance.volumes_modules %}
               </div>
+              {% if ctx.volumes_referentiel %}
+              <div class="mt-3" id="volumes-referentiel" style="scroll-margin-top: 5rem;">
+                <div class="small fw-semibold mb-1" style="color:#0f172a;">
+                  Volumes horaires publiés par le Tableau de bord Référentiels
+                  <span class="badge rounded-pill ms-1" style="background:#e0f2fe;color:#0369a1;">{{ ctx.stats.nb_volumes_referentiel }}</span>
+                </div>
+                <div class="table-responsive" style="max-height:260px;overflow-y:auto;">
+                  <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light" style="position:sticky;top:0;">
+                      <tr>
+                        <th class="small">Formation</th>
+                        <th class="small">Module</th>
+                        <th class="small text-center">CM</th>
+                        <th class="small text-center">TD</th>
+                        <th class="small text-center">TP</th>
+                        <th class="small text-center">Stage</th>
+                        <th class="small text-center">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for volume in ctx.volumes_referentiel %}
+                      <tr>
+                        <td class="small">{{ volume.formation_intitule|default:"—" }}</td>
+                        <td class="small fw-semibold" style="color:#0f172a;">
+                          {{ volume.intitule_module }}
+                          {% if volume.module_syget %}<i class="bi bi-link-45deg ms-1" title="Module SYGET reconnu : {{ volume.module_syget.titre }}"></i>{% endif %}
+                        </td>
+                        <td class="small text-center">{{ volume.heures_cm|default:"—" }}</td>
+                        <td class="small text-center">{{ volume.heures_td|default:"—" }}</td>
+                        <td class="small text-center">{{ volume.heures_tp|default:"—" }}</td>
+                        <td class="small text-center">{{ volume.heures_stage|default:"—" }}</td>
+                        <td class="small text-center fw-bold" style="color:#1d4ed8;">{{ volume.heures_total }}h</td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+                <small class="text-muted d-block mt-1">
+                  Référence issue du référentiel « Volume horaire » : elle n'écrase jamais un volume déjà
+                  renseigné dans une association module / type de formation.
+                </small>
+              </div>
+              {% endif %}
               <button type="submit" class="btn btn-primary text-nowrap px-3"
                       {% if not perms.parametrage.add_moduletypeformation or not ctx.stats.nb_modules_actifs %}disabled{% endif %}>
                 + Ajouter et associer
@@ -505,7 +548,7 @@
       <div class="card shadow-sm h-100">
         <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#b45309,#f59e0b);color:white;">
           <h5 class="mb-0"><i class="bi bi-mortarboard-fill me-2"></i>Niveaux académiques INJS</h5>
-          {% include "_liaison_referentiels.html" with libelle="Niveaux" %}
+          {% include "_liaison_referentiels.html" with libelle="Niveaux" count=ctx.provenance.niveaux %}
         </div>
         <div class="card-body">
           <p class="text-muted small mb-3">
@@ -554,7 +597,7 @@
       <div class="card shadow-sm h-100">
         <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#5b21b6,#8b5cf6);color:white;">
           <h5 class="mb-0"><i class="bi bi-calendar-range-fill me-2"></i>Vagues</h5>
-          {% include "_liaison_referentiels.html" with libelle="Vagues" %}
+          {% include "_liaison_referentiels.html" with libelle="Vagues" count=ctx.provenance.vagues %}
         </div>
         <div class="card-body">
           <div class="d-flex flex-wrap gap-2 mb-3">
@@ -594,8 +637,8 @@
     <div class="card-header py-3 px-4"
          style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:white;">
       <h5 class="mb-0"><i class="bi bi-building me-2"></i>Lieux pédagogiques</h5>
-      {% include "_liaison_referentiels.html" with libelle="Bâtiments" %}
-      {% include "_liaison_referentiels.html" with libelle="Salles" %}
+      {% include "_liaison_referentiels.html" with libelle="Bâtiments" count=ctx.provenance.batiments %}
+      {% include "_liaison_referentiels.html" with libelle="Salles" count=ctx.provenance.salles %}
     </div>
     <div class="card-body">
       <!-- Vue d'ensemble conforme à la fenêtre de production -->

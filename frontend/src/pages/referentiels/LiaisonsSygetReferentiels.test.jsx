@@ -4,7 +4,7 @@
  * qu'elle alimente une section du Paramétrage du hub SYGET.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { screen, act } from '@testing-library/react'
+import { screen, act, fireEvent } from '@testing-library/react'
 
 vi.mock('@/services/api', async (importOriginal) => {
   const actual = await importOriginal()
@@ -68,5 +68,73 @@ describe('liaison Référentiels → Paramétrage SYGET', () => {
     expect(lien.getAttribute('href')).toBe('/syget/parametrage#vagues')
     // Entrée sans liaison déclarée : aucun badge.
     expect(screen.queryByRole('link', { name: /Alimente SYGET › Paramétrage › Sites/ })).toBeNull()
+  })
+})
+
+// Le mock d'API empile les routes d'un test à l'autre (aucun reset global) :
+// la réponse du point d'alimentation est donc portée par une variable mutable,
+// lue par la fonction de route enregistrée.
+let reponseSync = null
+
+describe('alimentation du Paramétrage SYGET depuis le tableau de bord', () => {
+  const reponseSucces = {
+    status: 'ok',
+    ok: true,
+    synthese: { cree: 3, mis_a_jour: 1, inchanges: 2, ignores: 0, sections_traitees: 1 },
+    sections: [
+      {
+        slug: 'vagues', section: 'Vagues', ancre: 'vagues', recus: 6,
+        cree: 3, mis_a_jour: 1, inchanges: 2, ignores: 0, total_apres: 8,
+      },
+    ],
+  }
+
+  const monterAvecLiaison = () => {
+    const me = makeUser('ADMIN', { username: 'refadmin' })
+    apiController.setMe(me)
+    apiController.setRoute('/referentiels/tableau-de-bord/', catalogue)
+    reponseSync = reponseSucces
+    apiController.setRoute('/syget/parametrage/sync/', (chemin, corps) => (
+      typeof reponseSync === 'function' ? reponseSync(chemin, corps) : reponseSync
+    ))
+    renderWithProviders(<TableauDeBordReferentiels />, {
+      authUser: me,
+      routePattern: '/referentiels',
+      initialEntries: ['/referentiels'],
+    })
+    return me
+  }
+
+  it('liste les liaisons et pointe vers la section du Paramétrage', async () => {
+    monterAvecLiaison()
+    await settle()
+    expect(screen.getByRole('heading', { name: /Paramétrage du hub SYGET/ })).toBeTruthy()
+    const lien = screen.getByRole('link', { name: /^Vagues$/ })
+    expect(lien.getAttribute('href')).toBe('/syget/parametrage#vagues')
+  })
+
+  it('le bouton pousse les référentiels et affiche le bilan par section', async () => {
+    monterAvecLiaison()
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: /Alimenter le Paramétrage SYGET/ }))
+    await settle()
+    const appel = apiController.findCall('post', '/syget/parametrage/sync/')
+    expect(appel).toBeTruthy()
+    const retour = screen.getByRole('status')
+    expect(retour.textContent).toContain('Vagues : 6 transmis')
+    expect(retour.textContent).toContain('3 créé(s)')
+    expect(retour.textContent).toContain('1 mis à jour')
+    expect(retour.textContent).toContain('2 déjà conformes')
+  })
+
+  it('un refus de SYGET est affiché tel quel, sans crash', async () => {
+    monterAvecLiaison()
+    reponseSync = () => Promise.reject(
+      Object.assign(new Error('refus'), { response: { data: { detail: 'SYGET injoignable (URLError).' } } }),
+    )
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: /Alimenter le Paramétrage SYGET/ }))
+    await settle()
+    expect(screen.getByRole('status').textContent).toContain('SYGET injoignable (URLError).')
   })
 })
