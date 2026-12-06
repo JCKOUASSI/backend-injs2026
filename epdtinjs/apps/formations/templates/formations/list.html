@@ -23,7 +23,7 @@
   {% if messages %}
   {% for message in messages %}
   <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show">
-    {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    {{ message }}<button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
   </div>
   {% endfor %}
   {% endif %}
@@ -40,7 +40,7 @@
             <th>Fin</th>
             <th class="text-center">Inscrits</th>
             <th class="text-center">Groupes</th>
-            <th></th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -65,7 +65,7 @@
                     data-confirm="Supprimer la formation {{ f.intitule }} ?">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm btn-outline-danger">
-                  <i class="bi bi-trash"></i>
+                  <i class="bi bi-trash"></i> Supprimer
                 </button>
               </form>
               {% endif %}
@@ -86,7 +86,7 @@
     <div class="modal-content rounded-3">
       <div class="modal-header border-0 pb-0">
         <h5 class="modal-title fw-bold">Nouvelle formation</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="modal"></button>
       </div>
       <form method="post" action="{% url 'formations:create' %}">
         {% csrf_token %}

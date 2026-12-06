@@ -125,3 +125,24 @@ class TestFenetreParametrageSectionsEmpilees:
         for ancre in ("types-formation", "modules", "lieux-pedagogiques",
                       "parametres-formation", "parametres-defaut"):
             assert f'id="{ancre}"' in corps
+
+
+class TestTextesVisiblesFenetresSyget:
+    """Demande utilisateur : aucune zone sans texte visible dans les fenêtres
+    du hub SYGET — colonnes d'actions, boutons d'action, cellules vides."""
+
+    def test_aucun_th_vide_ni_bouton_icone_seul(self, client_staff):
+        for url in ("parametrage:index", "auditeurs:list", "formations:list",
+                    "injs_lmd:referentiel_dashboard"):
+            corps = client_staff.get(reverse(url)).content.decode()
+            assert "<th></th>" not in corps, url
+            assert 'class="btn-close"' not in corps or 'aria-label="Fermer"' in corps, url
+
+    def test_boutons_action_portent_un_mot_visible(self, client_staff):
+        corps = client_staff.get(reverse("parametrage:index")).content.decode()
+        assert "<i class=\"bi bi-pencil\"></i> Modifier" in corps
+        assert "<i class=\"bi bi-trash\"></i> Supprimer" in corps
+        # cellule de matrice modules × types sans association : tiret visible
+        assert "badge-vide-fallback" in corps
+        aud = client_staff.get(reverse("auditeurs:list")).content.decode()
+        assert "Rechercher" in aud and "<th>Actions</th>" in aud

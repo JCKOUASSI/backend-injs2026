@@ -28,7 +28,7 @@
       {% if forloop.first and request.session.last_import_report_csv %}
       <a href="{% url 'auditeurs:import_rapport' %}" class="alert-link ms-2">Télécharger le rapport CSV</a>
       {% endif %}
-      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -41,11 +41,11 @@
            placeholder="Rechercher nom, prénom, matricule, concours…"
            style="border-color:#e2e8f0;">
     <button type="submit" class="btn btn-primary rounded-pill px-3">
-      <i class="bi bi-search"></i>
+      <i class="bi bi-search"></i> Rechercher
     </button>
     {% if query %}
     <a href="{% url 'auditeurs:list' %}" class="btn btn-outline-secondary rounded-pill px-3">
-      <i class="bi bi-x"></i>
+      <i class="bi bi-x"></i> Effacer
     </a>
     {% endif %}
   </form>
@@ -64,7 +64,7 @@
             <th>Concours</th>
             <th>Téléphone</th>
             <th>Groupe affecté</th>
-            <th></th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -85,7 +85,7 @@
             <td class="text-muted small">{{ a.grade_groupe|default:"—" }}</td>
             <td class="text-end pe-3">
               <a href="{% url 'auditeurs:detail' a.pk %}" class="btn btn-sm btn-outline-primary rounded-pill px-2">
-                <i class="bi bi-eye"></i>
+                <i class="bi bi-eye"></i> Voir
               </a>
             </td>
           </tr>

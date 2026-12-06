@@ -35,6 +35,7 @@
     gap: 0.35rem;
     align-items: center;
   }
+  .modules-badges .badge ~ .badge-vide-fallback { display: none; }
   .modules-badges .badge {
     white-space: normal;
     line-height: 1.2;
@@ -88,7 +89,7 @@
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3" role="alert">
       {{ message }}
-      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -158,13 +159,13 @@
             <td class="text-end px-4">
               <button class="btn btn-sm btn-outline-secondary me-1"
                       data-bs-toggle="modal" data-bs-target="#modalTypeEdit{{ tf.pk }}">
-                <i class="bi bi-pencil"></i>
+                <i class="bi bi-pencil"></i> Modifier
               </button>
               <form method="post" action="{% url 'parametrage:type_delete' tf.pk %}" class="d-inline"
                     data-confirm="Supprimer le type {{ tf.code }} ?">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-sm btn-outline-danger">
-                  <i class="bi bi-trash"></i>
+                  <i class="bi bi-trash"></i> Supprimer
                 </button>
               </form>
             </td>
@@ -183,7 +184,7 @@
       <div class="modal-content rounded-3">
         <div class="modal-header border-0 pb-0">
           <h6 class="modal-title fw-bold">Modifier {{ tf.code }}</h6>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="modal"></button>
         </div>
         <form method="post" action="{% url 'parametrage:type_update' tf.pk %}">
           {% csrf_token %}
@@ -213,7 +214,7 @@
       <div class="modal-content rounded-3">
         <div class="modal-header border-0 pb-0">
           <h6 class="modal-title fw-bold">Nouveau type de formation</h6>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="modal"></button>
         </div>
         <form method="post" action="{% url 'parametrage:type_create' %}">
           {% csrf_token %}
@@ -298,6 +299,7 @@
                       {% endif %}
                     {% endif %}
                   {% endfor %}
+                  <span class="badge-vide-fallback text-muted small">—</span>
                 </div>
               </td>
               {% endfor %}
@@ -693,7 +695,7 @@
                     {% if perms.parametrage.change_site %}
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-bs-toggle="modal" data-bs-target="#modalSiteEdit{{ s.pk }}">
-                      <i class="bi bi-pencil"></i>
+                      <i class="bi bi-pencil"></i> Modifier
                     </button>
                     {% endif %}
                     {% if perms.parametrage.delete_site %}
@@ -701,7 +703,7 @@
                           data-confirm="Supprimer le site {{ s.nom }} ?">
                       {% csrf_token %}
                       <button class="btn btn-sm btn-outline-danger">
-                        <i class="bi bi-trash"></i>
+                        <i class="bi bi-trash"></i> Supprimer
                       </button>
                     </form>
                     {% endif %}
@@ -753,7 +755,7 @@
                     {% if perms.parametrage.change_batiment %}
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-bs-toggle="modal" data-bs-target="#modalBatimentEdit{{ b.pk }}">
-                      <i class="bi bi-pencil"></i>
+                      <i class="bi bi-pencil"></i> Modifier
                     </button>
                     {% endif %}
                     {% if perms.parametrage.delete_batiment %}
@@ -761,7 +763,7 @@
                           data-confirm="Supprimer le bâtiment {{ b.nom }} ?">
                       {% csrf_token %}
                       <button class="btn btn-sm btn-outline-danger">
-                        <i class="bi bi-trash"></i>
+                        <i class="bi bi-trash"></i> Supprimer
                       </button>
                     </form>
                     {% endif %}
@@ -825,7 +827,7 @@
                     {% if perms.parametrage.change_salle %}
                     <button type="button" class="btn btn-sm btn-outline-secondary"
                             data-bs-toggle="modal" data-bs-target="#modalSalleEdit{{ sl.pk }}">
-                      <i class="bi bi-pencil"></i>
+                      <i class="bi bi-pencil"></i> Modifier
                     </button>
                     {% endif %}
                     {% if perms.parametrage.delete_salle %}
@@ -833,7 +835,7 @@
                           data-confirm="Supprimer la salle {{ sl.nom }} ?">
                       {% csrf_token %}
                       <button class="btn btn-sm btn-outline-danger">
-                        <i class="bi bi-trash"></i>
+                        <i class="bi bi-trash"></i> Supprimer
                       </button>
                     </form>
                     {% endif %}
@@ -883,7 +885,7 @@
               <td class="text-end">
                 <button type="button" class="btn btn-sm btn-outline-secondary"
                         data-bs-toggle="modal" data-bs-target="#modalPeriodeSiteEdit{{ p.pk }}">
-                  <i class="bi bi-pencil"></i>
+                  <i class="bi bi-pencil"></i> Modifier
                 </button>
                 <form method="post"
                       action="{% url 'parametrage:periode_disponibilite_site_delete' p.pk %}"
@@ -891,7 +893,7 @@
                       data-confirm="Supprimer la période {{ p.date_debut|date:'d/m/Y' }} → {{ p.date_fin|date:'d/m/Y' }} pour {{ p.site.nom }} ?">
                   {% csrf_token %}
                   <button class="btn btn-sm btn-outline-danger">
-                    <i class="bi bi-trash"></i>
+                    <i class="bi bi-trash"></i> Supprimer
                   </button>
                 </form>
               </td>

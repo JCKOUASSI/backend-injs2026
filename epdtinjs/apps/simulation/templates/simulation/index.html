@@ -116,7 +116,7 @@
   <div class="mb-3">
     {% for message in messages %}
     <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3">
-      {{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      {{ message }}<button type="button" class="btn-close" aria-label="Fermer" data-bs-dismiss="alert"></button>
     </div>
     {% endfor %}
   </div>
@@ -142,7 +142,7 @@
           <form method="post" action="{% url 'simulation:scenario_delete' scenario.pk %}" class="m-0">
             {% csrf_token %}
             <button type="submit" class="btn btn-sm btn-outline-danger" data-confirm="Supprimer ce scénario ?">
-              <i class="bi bi-trash"></i>
+              <i class="bi bi-trash"></i> Supprimer
             </button>
           </form>
           {% endif %}
