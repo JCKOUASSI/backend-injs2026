@@ -128,3 +128,17 @@ Validation du prototype A1 au regard du cahier (§2) + arbitrage réserve 3
 (Bootstrap global vs scopé build-time vs shadow DOM) et du traitement admin
 Unfold (conteneur isolé ponctuel — recommandé — vs onglet navigateur vs
 nativisation Phase C).
+
+---
+
+## 8. Statut A2 (feu vert client du 2026-12-06)
+
+Étape A2 livrée (commit `90818a9`) : le hub SYGET est rendu **dans le `<Layout>`
+institutionnel** (sidebar unique d'`arborescence.js`, fil d'Ariane, `ProtectedRoute`),
+la barre latérale SYGET autonome et les iframes ont disparu ; les fenêtres passent par
+`FenetreSyget` (fragments) avec historique `?chemin=` ; la section SYGET du menu porte
+11 entrées réelles (7 modules + Chevauchements & Audit + 2 imports Excel + Livrables) ;
+les écrans Django/Unfold s'ouvrent en onglet dédié (réserve §3.3 traitée en A2,
+Bootstrap global documenté) ; fragment d'erreur lisible pour les 403/404 (permissions
+vérifiées côté serveur). A4 validée en live (admin / rup_pedago). A5 : suite frontend
+2257 passed (2 préexistants), backend `syget` OK, epdtinjs inchangé.
