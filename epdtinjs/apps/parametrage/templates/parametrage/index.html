@@ -69,7 +69,7 @@
   <!-- En-tête -->
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div>
-      <h1 class="fw-bold" style="font-size:1.9rem;color:#0f172a;">Paramétrage général, Lieux, Grades, Vagues &amp; Modules</h1>
+      <h1 class="fw-bold" style="font-size:1.9rem;color:#0f172a;">Paramétrage &amp; référentiels</h1>
       <p class="text-muted mb-0">Configurez tous les éléments réutilisables de l'application.</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
@@ -80,21 +80,6 @@
         <i class="bi bi-qr-code-scan me-1"></i>Synchronisation Présences QR
       </a>
     </div>
-  </div>
-
-  <!-- Barre d'onglets : une famille de sections à la fois, comme la fenêtre
-       SYGET de référence. Le regroupement est porté par `data-onglet` sur
-       chaque section ; aucun bloc n'est déplacé. -->
-  <div class="d-flex flex-wrap gap-2 mb-4" id="barre-onglets-parametrage" role="tablist"
-       aria-label="Sections du paramétrage">
-    <button type="button" class="btn btn-sm rounded-pill fw-semibold onglet-parametrage"
-            data-onglet-cible="parametres">1. Paramètres Planning</button>
-    <button type="button" class="btn btn-sm rounded-pill fw-semibold onglet-parametrage"
-            data-onglet-cible="lieux">2. Sites, Bâtiments &amp; Salles</button>
-    <button type="button" class="btn btn-sm rounded-pill fw-semibold onglet-parametrage"
-            data-onglet-cible="referentiels">3. Grades, Vagues &amp; Jours fériés</button>
-    <button type="button" class="btn btn-sm rounded-pill fw-semibold onglet-parametrage"
-            data-onglet-cible="modules">4. Modules &amp; Volumes</button>
   </div>
 
   <!-- Messages -->
@@ -110,7 +95,7 @@
   {% endif %}
 
   <!-- Barre de statistiques -->
-  <div class="row g-3 mb-5" data-onglet="referentiels">
+  <div class="row g-3 mb-5">
     {% with colors="#3b82f6,#10b981,#f59e0b,#8b5cf6" %}
     <div class="col-6 col-md-3">
       <div class="card text-center border-0 shadow-sm h-100" style="border-left:4px solid #3b82f6 !important;">
@@ -148,7 +133,7 @@
   </div>
 
   <!-- ─── Section 1 : Types de formation ─────────────────────────────── -->
-  <div id="types-formation" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;" data-onglet="referentiels">
+  <div id="types-formation" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;">
     <div class="card-header d-flex justify-content-between align-items-center py-3 px-4"
          style="background:linear-gradient(135deg,#1d4ed8,#3b82f6);color:white;">
       <h5 class="mb-0"><i class="bi bi-tag-fill me-2"></i>Types de formation</h5>
@@ -252,7 +237,7 @@
   </div>
 
   <!-- ─── Section 2 : Modules ────────────────────────────────────────── -->
-  <div id="modules" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;" data-onglet="modules">
+  <div id="modules" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;">
     <div class="card-header py-3 px-4" style="background:linear-gradient(135deg,#0a2540,#0284c7);color:white;">
       <h5 class="mb-0"><i class="bi bi-journal-bookmark-fill me-2"></i>Modules</h5>
     </div>
@@ -506,7 +491,7 @@
   </div>
 
   <!-- ─── Sections 3 & 4 : Niveaux académiques INJS + Vagues ─────────── -->
-  <div class="row g-4 mb-4" data-onglet="referentiels">
+  <div class="row g-4 mb-4">
 
     <!-- Section 3 : niveaux du référentiel INJS-LMD -->
     <div class="col-md-6" id="niveaux-academiques" style="scroll-margin-top: 5rem;">
@@ -596,7 +581,7 @@
   </div>
 
   <!-- ─── Section 5 : Lieux (sites / bâtiments / salles) ─────────────── -->
-  <div class="card shadow-sm mb-4" id="lieux-pedagogiques" style="scroll-margin-top: 5rem;" data-onglet="lieux">
+  <div class="card shadow-sm mb-4" id="lieux-pedagogiques" style="scroll-margin-top: 5rem;">
     <div class="card-header py-3 px-4"
          style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:white;">
       <h5 class="mb-0"><i class="bi bi-building me-2"></i>Lieux pédagogiques</h5>
@@ -934,7 +919,7 @@
   </div>
 
   <!-- ─── Section 6 : Jours fériés ───────────────────────────────────── -->
-  <div class="card shadow-sm mb-4" data-onglet="referentiels">
+  <div class="card shadow-sm mb-4">
     <div class="card-header py-3 px-4"
          style="background:linear-gradient(135deg,#dc2626,#ef4444);color:white;">
       <h5 class="mb-0"><i class="bi bi-calendar-x me-2"></i>Jours fériés exclus du planning</h5>
@@ -966,7 +951,7 @@
   </div>
 
   <!-- ─── Section 7 : Paramètres par formation ───────────────────────── -->
-  <div id="parametres-formation" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;" data-onglet="parametres">
+  <div id="parametres-formation" class="card shadow-sm mb-4" style="scroll-margin-top: 5rem;">
     <div class="card-header py-3 px-4"
          style="background:linear-gradient(135deg,#1a1f36,#374151);color:white;">
       <h5 class="mb-0"><i class="bi bi-sliders me-2"></i>Paramètres de planification par formation</h5>
@@ -1127,7 +1112,7 @@
   </div>
 
   <!-- ─── Section 8 : Valeurs par défaut ──────── -->
-  <div id="parametres-defaut" class="card shadow-sm mb-5" style="scroll-margin-top: 5rem;" data-onglet="parametres">
+  <div id="parametres-defaut" class="card shadow-sm mb-5" style="scroll-margin-top: 5rem;">
     <div class="card-header py-3 px-4"
          style="background:linear-gradient(135deg,#475569,#64748b);color:white;">
       <h5 class="mb-0"><i class="bi bi-copy me-2"></i>Valeurs par défaut</h5>
@@ -1522,60 +1507,4 @@
   })();
 </script>
 
-<script>
-  /* Onglets du paramétrage : une famille de sections à la fois.
-     - l'onglet actif est déduit du hash : ancres courantes (`#lieux-pedagogiques`,
-       `#types-formation`…) comme ancres historiques de l'export d'audit
-       (`#pane-parametres`, `#pane-lieux`, `#pane-referentiels`, `#pane-modules`) ;
-     - les redirections POST (`#types-formation` etc.) continuent d'aboutir :
-       l'onglet correspondant est activé avant le défilement existant. */
-  (function () {
-    var barre = document.getElementById("barre-onglets-parametrage");
-    if (!barre) return;
-    var boutons = Array.prototype.slice.call(barre.querySelectorAll(".onglet-parametrage"));
-    var sections = Array.prototype.slice.call(document.querySelectorAll("[data-onglet]"));
-    var ANCIENS = {
-      "pane-parametres": "parametres",
-      "pane-lieux": "lieux",
-      "pane-referentiels": "referentiels",
-      "pane-modules": "modules",
-    };
-    var ANCRE_PAR_ONGLET = {
-      parametres: "parametres-formation",
-      lieux: "lieux-pedagogiques",
-      referentiels: "types-formation",
-      modules: "modules",
-    };
-    function ongletDepuisHash() {
-      var brut = (location.hash || "").replace("#", "");
-      if (!brut) return null;
-      if (ANCIENS[brut]) return ANCIENS[brut];
-      var section = document.getElementById(brut);
-      return section ? section.getAttribute("data-onglet") : null;
-    }
-    function activer(cle) {
-      boutons.forEach(function (b) {
-        var actif = b.getAttribute("data-onglet-cible") === cle;
-        b.classList.toggle("btn-primary", actif);
-        b.classList.toggle("btn-light", !actif);
-        b.setAttribute("aria-selected", actif ? "true" : "false");
-      });
-      sections.forEach(function (s) {
-        s.style.display = s.getAttribute("data-onglet") === cle ? "" : "none";
-      });
-    }
-    boutons.forEach(function (b) {
-      b.addEventListener("click", function () {
-        var cle = b.getAttribute("data-onglet-cible");
-        activer(cle);
-        if (history.replaceState) {
-          history.replaceState(null, "", "#" + ANCRE_PAR_ONGLET[cle]);
-        }
-        var cible = document.getElementById(ANCRE_PAR_ONGLET[cle]);
-        if (cible) cible.scrollIntoView({ behavior: "instant", block: "start" });
-      });
-    });
-    activer(ongletDepuisHash() || "parametres");
-  })();
-</script>
 {% endblock %}

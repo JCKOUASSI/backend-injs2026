@@ -87,10 +87,9 @@ const MODULES = [
     libelle: 'Paramétrage',
     icone: 'bi-sliders',
     sousVues: [
-      { id: 'parametres', libelle: '1. Paramètres Planning', type: 'fenetre', chemin: '/syget-app/parametrage/', ancre: 'pane-parametres' },
-      { id: 'lieux', libelle: '2. Sites, Bâtiments & Salles', type: 'fenetre', chemin: '/syget-app/parametrage/', ancre: 'pane-lieux' },
-      { id: 'referentiels', libelle: '3. Grades, Vagues & Jours fériés', type: 'fenetre', chemin: '/syget-app/parametrage/', ancre: 'pane-referentiels' },
-      { id: 'modules', libelle: '4. Modules & Volumes', type: 'fenetre', chemin: '/syget-app/parametrage/', ancre: 'pane-modules' },
+      // Capture de référence (2026-12-06) : la fenêtre Paramétrage montre
+      // TOUTES les sections empilées — une seule entrée, page complète.
+      { id: 'parametres', libelle: 'Paramétrage & référentiels', type: 'fenetre', chemin: '/syget-app/parametrage/' },
       { id: 'referentiel-injs', libelle: 'Référentiels INJS-LMD & Géofence', type: 'fenetre', chemin: '/syget-app/injs-lmd/referentiel/' },
       { id: 'synchronisation', libelle: 'Synchronisation Présences QR', type: 'fenetre', chemin: '/syget-app/injs-lmd/synchronisation/' },
     ],

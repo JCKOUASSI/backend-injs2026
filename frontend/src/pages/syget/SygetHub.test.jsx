@@ -60,7 +60,7 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
     ['/formations', '/syget-app/formations/'],
     ['/auditeurs', '/syget-app/auditeurs/'],
     ['/formateurs', '/syget-app/formations/formateurs/'],
-    ['/parametrage', '/syget-app/parametrage/#pane-parametres'],
+    ['/parametrage', '/syget-app/parametrage/'],
     ['/simulation', '/syget-app/simulation/'],
     ['/administration', '/syget-app/admin/'],
     ['/livrables', '/syget-app/livrables/'],
@@ -85,11 +85,11 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
     expect(screen.queryByRole('navigation', { name: 'Navigation SYGET' })).toBeNull()
   })
 
-  it('paramétrage : ancre d’onglet APRÈS la query SSO, sous-vues pilotables', async () => {
+  it('paramétrage : fenêtre COMPLETE sans ancre (capture de référence), sous-vues INJS-LMD pilotables', async () => {
     rendre('/syget/parametrage')
-    expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-parametres')
-    fireEvent.click(await screen.findByRole('tab', { name: '2. Sites, Bâtiments & Salles' }))
-    await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-lieux'))
+    expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/')
+    fireEvent.click(await screen.findByRole('tab', { name: 'Synchronisation Présences QR' }))
+    await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/injs-lmd/synchronisation/'))
   })
 
   it('navigation interne du fragment → historique ?chemin= (arrière/avant)', async () => {
@@ -101,9 +101,9 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
   it('changer de sous-vue purge le chemin de navigation interne', async () => {
     rendre('/syget/parametrage?chemin=%2Fsyget-app%2Fparametrage%2Ftypes%2F1%2Fupdate%2F')
     expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/types/1/update/')
-    fireEvent.click(screen.getByRole('tab', { name: '3. Grades, Vagues & Jours fériés' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Référentiels INJS-LMD & Géofence' }))
     await waitFor(() =>
-      expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-referentiels'),
+      expect(fenetre().dataset.chemin).toBe('/syget-app/injs-lmd/referentiel/'),
     )
   })
 
@@ -169,13 +169,11 @@ describe('hub SYGET natif (A2) — fragments sans iframe, sans nav bar SYGET', (
       await waitFor(() => expect(screen.queryByRole('button', { name: /Retour au menu/ })).toBeNull())
     })
 
-    it('paramétrage en pas-à-pas : « Retour au menu Paramétrage » revient à l’onglet d’entrée', async () => {
+    it('paramétrage en pas-à-pas : « Retour au menu Paramétrage » revient à la page complète', async () => {
       rendre('/syget/parametrage?chemin=%2Fsyget-app%2Fparametrage%2Ftypes%2F1%2Fupdate%2F')
       expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/types/1/update/')
       fireEvent.click(screen.getByRole('button', { name: /Retour au menu Paramétrage/ }))
-      await waitFor(() =>
-        expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/#pane-parametres'),
-      )
+      await waitFor(() => expect(fenetre().dataset.chemin).toBe('/syget-app/parametrage/'))
     })
 
     it('sélecteur (groupes) : choix porté par ?chemin= et retour au menu opérationnel', async () => {

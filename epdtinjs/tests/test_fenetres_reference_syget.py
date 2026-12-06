@@ -89,26 +89,39 @@ class TestFenetreChevauchementsEtAudit:
         assert "Audit planning" in reponse.content.decode()
 
 
-class TestFenetreParametrageOnglets:
-    def test_quatre_onglets_et_sections_regroupees(self, client_staff):
+class TestFenetreParametrageSectionsEmpilees:
+    """Capture de référence utilisateur (2026-12-06) : TOUTES les sections
+    empilées, sans barre d'onglets — titre « Paramétrage & référentiels »."""
+
+    def test_toutes_les_sections_visibles_sans_onglets(self, client_staff):
         reponse = client_staff.get(reverse("parametrage:index"))
         assert reponse.status_code == 200
         corps = reponse.content.decode()
-        for libelle in (
-            "1. Paramètres Planning",
-            "2. Sites, Bâtiments &amp; Salles",
-            "3. Grades, Vagues &amp; Jours fériés",
-            "4. Modules &amp; Volumes",
+        assert "Paramétrage &amp; référentiels" in corps
+        assert "barre-onglets-parametrage" not in corps
+        assert "data-onglet" not in corps
+        # Statistiques + toutes les sections de la capture, dans l'ordre.
+        for marqueur in (
+            "Types de formation",
+            ">Modules<",
+            "Vagues",
+            "Lieux pédagogiques",
+            "Jours fériés exclus du planning",
+            "Paramètres de planification par formation",
+            "Valeurs par défaut",
         ):
-            assert libelle in corps
-        assert corps.count("data-onglet-cible=") == 4
-        # Toutes les sections portent un onglet : aucune ne reste orpheline.
-        assert corps.count('data-onglet="parametres"') >= 2
-        assert corps.count('data-onglet="lieux"') >= 1
-        assert corps.count('data-onglet="referentiels"') >= 4
-        assert corps.count('data-onglet="modules"') >= 1
+            assert marqueur in corps
+        positions = [
+            corps.index('id="types-formation"'),
+            corps.index('id="modules"'),
+            corps.index('id="lieux-pedagogiques"'),
+            corps.index('id="parametres-formation"'),
+            corps.index('id="parametres-defaut"'),
+        ]
+        assert positions == sorted(positions)
 
-    def test_ancres_historiques_supportees_par_le_js(self, client_staff):
+    def test_ancres_de_sections_conservees(self, client_staff):
         corps = client_staff.get(reverse("parametrage:index")).content.decode()
-        for ancre in ("pane-parametres", "pane-lieux", "pane-referentiels", "pane-modules"):
-            assert ancre in corps
+        for ancre in ("types-formation", "modules", "lieux-pedagogiques",
+                      "parametres-formation", "parametres-defaut"):
+            assert f'id="{ancre}"' in corps
