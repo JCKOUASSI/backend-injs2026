@@ -3,9 +3,11 @@
 {% block nav_auditeurs %}active-link{% endblock %}
 {% block topbar_title %}Auditeurs{% endblock %}
 
+{% block extra_css %}{% include "_premium_design.html" %}{% endblock %}
+
 {% block content %}
-<div class="container-fluid px-4">
-  <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="container-fluid px-4" syget-page>
+  <div class="d-flex justify-content-between align-items-center mb-4" syget-hero">
     <div>
       <h1 class="fw-bold mb-1" style="font-size:1.7rem;color:#0f172a;">Auditeurs</h1>
       <p class="text-muted mb-0">Répertoire de tous les auditeurs enregistrés ({{ total_auditeurs }} auditeurs actifs).</p>
