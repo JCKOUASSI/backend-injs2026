@@ -413,6 +413,7 @@
   }
   document.querySelectorAll('input[type="date"]').forEach(el => {
     if (el.closest(".modal")) return;
+    if (el._flatpickr) return; // déjà initialisé (ré-injection d'un fragment)
     if (window.flatpickr) flatpickr(el, { dateFormat: "Y-m-d", allowInput: true });
   });
 
@@ -493,7 +494,7 @@
     pendingConfirmForm = null;
   });
 
-  document.addEventListener("submit", function (event) {
+  const sygetConfirmSubmitHandler = function (event) {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
     if (bypassConfirmationForForm === form) {
@@ -510,7 +511,14 @@
     confirmModalBody.textContent = message;
     applyConfirmVisual(confirmVisualType(form, submitter));
     confirmModal.show();
-  });
+  };
+  // Écouteur unique : la ré-injection d'un fragment remplace la modale de
+  // confirmation, on retire l'ancien écouteur (modale détachée sinon).
+  if (window.__sygetConfirmSubmitHandler) {
+    document.removeEventListener("submit", window.__sygetConfirmSubmitHandler);
+  }
+  window.__sygetConfirmSubmitHandler = sygetConfirmSubmitHandler;
+  document.addEventListener("submit", sygetConfirmSubmitHandler);
 </script>
 {% block extra_js %}{% endblock %}
 </body>

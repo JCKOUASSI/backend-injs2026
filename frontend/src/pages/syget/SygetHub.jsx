@@ -434,12 +434,6 @@ export default function SygetHub({ ongletInitial = 'accueil' }) {
           <i className={`bi ${moduleCourant.icone} me-2`} aria-hidden="true"></i>
           {moduleCourant.libelle}
         </h1>
-        {utilisateur && (
-          <span className="badge text-bg-light border" title="Connexion automatique SYGET (SSO)">
-            <i className="bi bi-person-check me-1" aria-hidden="true"></i>
-            {utilisateur} · sans connexion
-          </span>
-        )}
         <span style={{ flex: 1 }} />
         {avecPanneaux && (
           <a

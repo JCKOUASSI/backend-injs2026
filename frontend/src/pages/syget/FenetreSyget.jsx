@@ -108,25 +108,36 @@ export default function FenetreSyget({ chemin, utilisateur = '', onNavigue, onEr
   const derniereUrlRef = useRef(chemin)
 
   const executerScripts = useCallback((racine) => {
+    const inlines = []
     racine.querySelectorAll('script').forEach((ancien) => {
       if (ancien.dataset.sygetExecuted === '1') return
+      ancien.dataset.sygetExecuted = '1'
+      if (!ancien.src) {
+        // Scripts de page (init flatpickr, modale de confirmation, extra_js) :
+        // exécutés dans UNE portée isolée par injection — les dépendances
+        // inter-scripts d'une même page sont préservées (code concaténé) et
+        // les `const` ne peuvent plus entrer en collision d'une navigation à
+        // l'autre (« Identifier … has already been declared »).
+        inlines.push(ancien.textContent)
+        ancien.remove()
+        return
+      }
       const nouveau = document.createElement('script')
       nouveau.dataset.sygetExecuted = '1'
-      if (ancien.dataset.sygetInline !== undefined) {
-        nouveau.textContent = ancien.textContent
-      } else if (ancien.src) {
-        nouveau.src = ancien.src
-      }
-      for (const attr of ancien.attributes) {
-        if (attr.name !== 'src' && attr.name !== 'data-syget-executed') {
-          nouveau.setAttribute(attr.name, attr.value)
-        }
-      }
-      // Un <script> ne s'exécute que connecté au document : le rattacher au
-      // conteneur (pas un simple replaceWith) puis retirer l'original.
+      nouveau.src = ancien.src
+      // Un <script src> ne s'exécute que connecté au document.
       ;(ancien.isConnected ? ancien.parentNode : racine).appendChild(nouveau)
       ancien.remove()
     })
+    if (inlines.length) {
+      try {
+        // eslint-disable-next-line no-new-func
+        new Function(inlines.join('\n;\n'))()
+      } catch (e) {
+        // Erreur de script SYGET : journalisée, la fenêtre reste affichée.
+        console.error('[FenetreSyget] script SYGET en échec :', e)
+      }
+    }
     if (window.htmx?.process) window.htmx.process(racine)
   }, [])
 

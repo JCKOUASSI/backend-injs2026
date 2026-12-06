@@ -56,21 +56,30 @@ describe('FenetreSyget — injection du fragment Django (prototype A1)', () => {
     expect(options.credentials).toBe('same-origin')
   })
 
-  it('injecte le contenu et ré-exécute les scripts inline du fragment', async () => {
-    // jsdom (Vitest) n'exécute pas les <script> : on vérifie le mécanisme —
-    // le script inline est recréé, marqué exécuté et CONNECTÉ au document
-    // (condition de son exécution dans un vrai navigateur).
+  it('injecte le contenu et exécute les scripts inline en portée isolée', async () => {
+    // Les scripts inline sont exécutés via une portée de fonction par
+    // injection : effet de bord observable (compteur global) et aucune balise
+    // <script> inline résiduelle dans le DOM.
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reponseFragment()))
     const { container } = rendre()
     await screen.findByRole('heading', { name: 'Planning du groupe' })
     expect(container.querySelector('.syget-fragment')).not.toBeNull()
     expect(container.querySelector('style[data-syget-fragment]')).not.toBeNull()
-    const scripts = [...container.querySelectorAll('script[data-syget-executed="1"]')]
-    expect(scripts.length).toBeGreaterThanOrEqual(1)
-    const inline = scripts.find((sc) => sc.textContent.includes('__sygetScriptExecuted'))
-    expect(inline).toBeTruthy()
-    expect(inline.isConnected).toBe(true)
+    expect(window.__sygetScriptExecuted).toBe(1)
+    expect(container.querySelector('script[data-syget-inline]')).toBeNull()
     expect(screen.getByTestId('fenetre-syget').dataset.etat).toBe('pret')
+  })
+
+  it('navigation successive : ré-exécution sans « already been declared »', async () => {
+    // Régression du bug utilisateur : la 2e injection ré-exécutait les const
+    // en portée globale → SyntaxError « Identifier … has already been declared ».
+    const fetchMock = vi.fn().mockResolvedValue(reponseFragment())
+    vi.stubGlobal('fetch', fetchMock)
+    rendre()
+    const lien = await screen.findByRole('link', { name: 'Groupe 2' })
+    fireEvent.click(lien)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(window.__sygetScriptExecuted).toBe(2))
   })
 
   it('intercepte un lien interne : rechargement de fragment, pas de navigation complète', async () => {
